@@ -56,7 +56,6 @@ mkdir -p /output
 # Copy repo contents excluding node_modules to avoid permission issues
 echo "Copying repository to build workspace (excluding node_modules)..."
 mkdir -p /build-workspace
-set +e
 RSYNC_EXCLUDES=(
   --exclude='node_modules'
   --exclude='.git'
@@ -70,18 +69,12 @@ RSYNC_EXCLUDES=(
   --exclude='output'
 )
 
-rsync -a "${RSYNC_EXCLUDES[@]}" /repo/package.json /build-workspace/
-rsync -a "${RSYNC_EXCLUDES[@]}" /repo/pnpm-lock.yaml /build-workspace/
-rsync -a "${RSYNC_EXCLUDES[@]}" /repo/pnpm-workspace.yaml /build-workspace/
+rsync -a "${RSYNC_EXCLUDES[@]}" \
+  /repo/package.json /repo/pnpm-lock.yaml /repo/pnpm-workspace.yaml /repo/tsconfig.base.json \
+  /build-workspace/
 mkdir -p /build-workspace/apps/mobile /build-workspace/packages/shared-types
 rsync -a "${RSYNC_EXCLUDES[@]}" /repo/apps/mobile/ /build-workspace/apps/mobile/
 rsync -a "${RSYNC_EXCLUDES[@]}" /repo/packages/shared-types/ /build-workspace/packages/shared-types/
-RSYNC_STATUS=$?
-set -e
-if [[ ${RSYNC_STATUS} -ne 0 ]]; then
-  echo "rsync failed with status ${RSYNC_STATUS}" >&2
-  exit ${RSYNC_STATUS}
-fi
 echo "Copy completed."
 cd /build-workspace
 
