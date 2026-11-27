@@ -35,7 +35,7 @@ if [[ "${BUILD_TYPE}" == "prod" || "${BUILD_TYPE}" == "release" ]]; then
   EXPECT_BUNDLE=1
   export NODE_ENV=production
 else
-  GRADLE_TASKS=("assembleDebug" "bundleDebug")
+  GRADLE_TASKS=("assembleDebug" "bundleDebug" "-PreactNativeArchitectures=arm64-v8a")
   APK_GLOB="app-*-debug.apk"
   AAB_GLOB="*.aab"
   APK_LABEL="debug"
@@ -95,7 +95,7 @@ pushd /build-workspace/apps/mobile >/dev/null
   pushd android >/dev/null
     sed -i 's/\r$//' ./gradlew
     chmod +x ./gradlew
-    ./gradlew ${GRADLE_TASKS[@]} ${EXTRA_GRADLE_ARGS} --no-daemon --console=plain
+    ./gradlew "${GRADLE_TASKS[@]}" ${EXTRA_GRADLE_ARGS} --build-cache --no-daemon --console=plain
   popd >/dev/null
 
   if [[ "${EXPECT_BUNDLE}" == "1" ]]; then
