@@ -1,6 +1,6 @@
 import { Point, Polygon } from "./types";
 
-import { circle as turfCircle } from "@turf/circle";
+import turfCircle from "@turf/circle";
 
 /**
  * Creates a circle around a point

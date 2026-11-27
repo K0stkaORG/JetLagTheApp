@@ -18,8 +18,9 @@
 		"build": "tsup"
 	},
 	"devDependencies": {
-		"tsup": "^8.5.1",
-		"typescript": "^5.9.3"
+		"tsup": "^9.0.0",
+		"typescript-compiler": "npm:typescript@^7.0.2",
+		"typescript": "npm:@typescript/typescript6@^6.0.2"
 	},
 	"dependencies": {
 		"@turf/bbox": "^7.4.0",
@@ -32,7 +33,7 @@
 		"@turf/union": "^7.4.0",
 		"@turf/voronoi": "^7.4.0",
 		"@types/geojson": "^7946.0.16",
-		"immer": "^11.1.18",
-		"zod": "^4.5.2"
+		"immer": "^11.2.13",
+		"zod": "^4.6.7"
 	}
 }

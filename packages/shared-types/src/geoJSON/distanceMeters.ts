@@ -1,6 +1,6 @@
 import { Point } from "./types";
 
-import { distance } from "@turf/distance";
+import distance from "@turf/distance";
 
 /**
  * Calculates the distance between two points in meters.

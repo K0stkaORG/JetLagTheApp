@@ -71,13 +71,13 @@ export async function startServer(port: number): Promise<void> {
 	if (ENV.NODE_ENV === "production") {
 		const limiter = rateLimit({
 			windowMs: 15 * 60 * 1000, // 15 minutes
-			max: 100, // Limit each IP to 100 requests per windowMs
+			limit: 100, // Limit each IP to 100 requests per windowMs
 			standardHeaders: true,
 			legacyHeaders: false,
 		});
 
 		app.set("trust proxy", 1);
-		app.use("/api/", limiter as unknown as express.RequestHandler);
+		app.use("/api/", limiter);
 	}
 
 	// Body parsing middleware

@@ -24,7 +24,7 @@ export function setupRoutes(app: Application): void {
 	);
 
 	// SPA fallback for panel routes
-	app.get("/panel/*", (_req, res) => {
+	app.get("/panel/{*path}", (_req, res) => {
 		res.sendFile(path.join(staticPath, "index.html"));
 	});
 
@@ -44,7 +44,7 @@ export function setupRoutes(app: Application): void {
 	app.use("/test", testRouter);
 
 	// 404 handler
-	app.use("*", (req, res) => {
+	app.use((req, res) => {
 		logger.warn(`Route ${req.originalUrl} not found`);
 
 		res.status(404).json({

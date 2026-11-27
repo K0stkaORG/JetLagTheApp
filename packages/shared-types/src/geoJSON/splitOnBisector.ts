@@ -1,10 +1,10 @@
 import { BisectorSplit, MultiPolygon, Point, Polygon } from "./types";
 
-import { bbox as getBbox } from "@turf/bbox";
+import getBbox from "@turf/bbox";
 import { feature, featureCollection, multiPolygon, point, polygon } from "@turf/helpers";
-import { intersect } from "@turf/intersect";
+import intersect from "@turf/intersect";
 import { toMercator, toWgs84 } from "@turf/projection";
-import { voronoi as turfVoronoi } from "@turf/voronoi";
+import turfVoronoi from "@turf/voronoi";
 import { MultiPolygon as MultiPolygonGeoJSON, Point as PointGeoJSON, Polygon as PolygonGeoJSON } from "geojson";
 
 /**

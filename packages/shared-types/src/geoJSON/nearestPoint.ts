@@ -1,6 +1,6 @@
 import { Point } from "./types";
 
-import { distance } from "@turf/distance";
+import distance from "@turf/distance";
 
 /**
  * Finds the nearest point in a list of points to a given reference point.

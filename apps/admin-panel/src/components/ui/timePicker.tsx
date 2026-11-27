@@ -157,7 +157,7 @@ export const TimePicker = React.forwardRef<HTMLDivElement, TimePickerProps>(
 				e.preventDefault();
 
 				const isFullySelected = selectionStart === 0 && selectionEnd === current.length;
-				let newVal = "";
+				let newVal: string;
 
 				if (isFullySelected || current === "") {
 					newVal = e.key;

@@ -1,7 +1,7 @@
 import { MultiPolygon, Point, Polygon } from "./types";
 import { union } from "./union";
 
-import { circle } from "@turf/circle";
+import circle from "@turf/circle";
 
 /**
  * Creates a circle around a point, bounded by a given polygon
