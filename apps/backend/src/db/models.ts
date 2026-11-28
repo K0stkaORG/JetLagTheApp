@@ -1,5 +1,5 @@
 import { Dataset, GameTypes, Gamemodes, Position, User } from "@jetlag/shared-types";
-import { index, integer, pgTable, varchar } from "drizzle-orm/pg-core";
+import { bigint, index, integer, pgTable, varchar } from "drizzle-orm/pg-core";
 
 import { boolean, jsonb, pgEnum, point, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { jsonbWithIdMap } from "./jsonbWithIdMap";
@@ -78,7 +78,7 @@ export const GameStates = pgTable(
 		gameId: integer("game_id")
 			.notNull()
 			.references(() => Games.id, { onDelete: "cascade" }),
-		gameTime: integer("game_time").notNull(),
+		gameTime: bigint("game_time", { mode: "number" }).notNull(),
 		data: jsonb("data").notNull().$type<Gamemodes["state"]>(),
 	},
 	(table) => [
@@ -95,7 +95,7 @@ export const GameEvents = pgTable(
 			.notNull()
 			.references(() => Games.id, { onDelete: "cascade" }),
 		event: jsonb("event").notNull().$type<Gamemodes["event"]>(),
-		gameTime: integer("game_time").notNull(),
+		gameTime: bigint("game_time", { mode: "number" }).notNull(),
 		processed: boolean("processed").notNull().default(false),
 	},
 	(table) => [index("game_events_game_id_index").on(table.gameId)],
@@ -140,7 +140,7 @@ export const GameSessions = pgTable(
 			.notNull()
 			.references(() => Games.id, { onDelete: "cascade" }),
 		startedAt: timestamp("started_at", { mode: "date" }).notNull(),
-		gameTimeDuration: integer("game_time_duration"),
+		gameTimeDuration: bigint("game_time_duration", { mode: "number" }),
 	},
 	(table) => [
 		index("game_sessions_game_id_index").on(table.gameId),
@@ -163,7 +163,7 @@ export const PlayerPositions = pgTable(
 		})
 			.$type<Position>()
 			.notNull(),
-		gameTime: integer("game_time").notNull(),
+		gameTime: bigint("game_time", { mode: "number" }).notNull(),
 	},
 	(table) => [
 		index("player_positions_game_id_index").on(table.gameId),
