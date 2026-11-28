@@ -16,4 +16,4 @@
 
 **Closed: 2026-11-29**
 
-Verified on the Android emulator against a controlled REST server. Invalid and unreachable addresses show recovery guidance. Registration signs in and shows the lobby after retrying a temporary failure. After force-stop, the saved sign-in survives temporary revalidation failure and Retry loads the lobby.
+Reimplemented from scratch. Verified the Android release on an emulator against the existing backend and a disposable PostgreSQL database. Covered invalid and unreachable addresses, registration, a rejected password, direct sign-in, and saving and restoring a sign-in. Injected temporary revalidation and lobby failures and a malformed lobby response to verify Retry, then checked the populated lobby fields with a controlled response. Upgrading from the old mobile client requires signing in again.

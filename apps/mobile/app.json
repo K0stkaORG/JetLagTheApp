@@ -12,7 +12,6 @@
       "bundleIdentifier": "com.krychlic.jetlag"
     },
     "android": {
-      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#213042",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -22,11 +21,11 @@
       "package": "com.krychlic.jetlag"
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
       [
         "expo-splash-screen",
         {
@@ -50,7 +49,6 @@
       "expo-web-browser"
     ],
     "experiments": {
-      "typedRoutes": true,
       "reactCompiler": true
     }
   }
