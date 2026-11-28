@@ -1,0 +1,301 @@
+diff --git a/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt b/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
+index bb43851fde462a7decae745f87dea2bd096466bf..a21fb3d7bf5514e71c4658205aaa9b87fe9cfa76 100644
+--- a/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
++++ b/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
+@@ -182,6 +182,7 @@ class MLRNPackage : BaseReactPackage() {
+         }
+ 
+     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> {
++        MLRNTransformRequestModule.ensureInterceptorAdded()
+         val managers: MutableList<ViewManager<*, *>> = ArrayList()
+ 
+         // components
+diff --git a/android/src/main/java/org/maplibre/reactnative/modules/BrightOfflineRequests.kt b/android/src/main/java/org/maplibre/reactnative/modules/BrightOfflineRequests.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..48df4dca72ee9e192599910581a0cde6011e692c
+--- /dev/null
++++ b/android/src/main/java/org/maplibre/reactnative/modules/BrightOfflineRequests.kt
+@@ -0,0 +1,80 @@
++package org.maplibre.reactnative.modules
++
++import okhttp3.Interceptor
++import okhttp3.Response
++import okhttp3.ResponseBody
++import okio.Buffer
++import okio.ForwardingSource
++import okio.buffer
++import java.io.IOException
++
++internal object BrightOfflineRequests : Interceptor {
++    const val MAX_BYTES = 50_000_000L
++    const val MAX_TILES = 3_000L
++    // Leave headroom for HTTP/TLS buffering beyond bytes read by the app.
++    private const val MAX_WIRE_BYTES = 49_000_000L
++    private const val HOST = "tiles.openfreemap.org"
++    private val tilePath = Regex("/[0-9]+/[0-9]+/[0-9]+\\.(pbf|png|jpg|jpeg|webp)$")
++    private var active: Budget? = null
++
++    private class Budget(val packId: String, var bytes: Long, var tiles: Long)
++
++    @Synchronized
++    fun begin(packId: String, downloadedBytes: Long, downloadedTiles: Long): Boolean {
++        val current = active
++        if (current != null) return current.packId == packId
++        if (downloadedBytes >= MAX_WIRE_BYTES || downloadedTiles >= MAX_TILES) return false
++        active = Budget(packId, downloadedBytes, downloadedTiles)
++        return true
++    }
++
++    @Synchronized
++    fun end(packId: String) {
++        if (active?.packId == packId) active = null
++    }
++
++    private fun claimRequest(path: String): Budget? = synchronized(this) {
++        val budget = active ?: return@synchronized null
++        if (budget.bytes >= MAX_WIRE_BYTES) throw IOException("OpenFreeMap offline byte limit reached")
++        if (tilePath.containsMatchIn(path)) {
++            if (budget.tiles >= MAX_TILES) throw IOException("OpenFreeMap offline tile limit reached")
++            budget.tiles++
++        }
++        budget
++    }
++
++    override fun intercept(chain: Interceptor.Chain): Response {
++        val request = chain.request()
++        if (request.url.host != HOST) return chain.proceed(request)
++        val budget = claimRequest(request.url.encodedPath)
++        val response = chain.proceed(request.newBuilder().header("User-Agent", "JetLagTheApp/1.0 (Android)").build())
++        val body = response.body
++        if (budget == null || body == null) return response
++        val declaredSize = body.contentLength()
++        if (declaredSize >= 0 && synchronized(this) { declaredSize > MAX_WIRE_BYTES - budget.bytes }) {
++            response.close()
++            throw IOException("OpenFreeMap offline byte limit reached")
++        }
++        val limitedSource = object : ForwardingSource(body.source()) {
++            override fun read(sink: Buffer, byteCount: Long): Long {
++                if (byteCount == 0L) return 0
++                val allowance = synchronized(BrightOfflineRequests) {
++                    val available = minOf(byteCount, MAX_WIRE_BYTES - budget.bytes, 8192L)
++                    if (available <= 0) throw IOException("OpenFreeMap offline byte limit reached")
++                    budget.bytes += available
++                    available
++                }
++                val read = super.read(sink, allowance)
++                synchronized(BrightOfflineRequests) {
++                    budget.bytes -= allowance - maxOf(read, 0)
++                }
++                return read
++            }
++        }.buffer()
++        return response.newBuilder().body(object : ResponseBody() {
++            override fun contentType() = body.contentType()
++            override fun contentLength() = body.contentLength()
++            override fun source() = limitedSource
++        }).build()
++    }
++}
+diff --git a/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt b/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt
+index b3ae99aecf64ee98afb168002c934202c6d14e5e..660e827e2ecf9189f820e0311d01675154ac264b 100644
+--- a/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt
++++ b/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt
+@@ -39,6 +39,7 @@ class MLRNOfflineModule(
+     private val regions = HashMap<String, OfflineRegion>()
+ 
+     override fun initialize() {
++        MLRNTransformRequestModule.ensureInterceptorAdded()
+         Handler(Looper.getMainLooper()).post {
+             runMigrations()
+         }
+@@ -46,6 +47,8 @@ class MLRNOfflineModule(
+ 
+     override fun getName(): String = NAME
+ 
++    override fun supportsBrightOffline(): Boolean = true
++
+     override fun createPack(
+         options: ReadableMap,
+         promise: Promise,
+@@ -307,6 +310,7 @@ class MLRNOfflineModule(
+                     }
+ 
+                     region.setDownloadState(OfflineRegion.STATE_INACTIVE)
++                    BrightOfflineRequests.end(id)
+                     region.delete(
+                         object : OfflineRegion.OfflineRegionDeleteCallback {
+                             override fun onDelete() {
+@@ -347,6 +351,7 @@ class MLRNOfflineModule(
+ 
+                     Handler(Looper.getMainLooper()).post {
+                         offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
++                        BrightOfflineRequests.end(id)
+                         promise.resolve(null)
+                     }
+                 }
+@@ -376,8 +381,10 @@ class MLRNOfflineModule(
+                         return
+                     }
+ 
+-                    offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
+-                    promise.resolve(null)
++                    startPack(id, offlineRegion) { error ->
++                        if (error == null) promise.resolve(null)
++                        else promise.reject("resumeRegionDownload", error)
++                    }
+                 }
+ 
+                 override fun onError(error: String) {
+@@ -511,6 +518,16 @@ class MLRNOfflineModule(
+                 var timestamp = System.currentTimeMillis()
+ 
+                 override fun onStatusChanged(status: OfflineRegionStatus) {
++                    if (isPublicBright(region) && (
++                        status.completedResourceSize > BrightOfflineRequests.MAX_BYTES ||
++                            status.completedTileCount > BrightOfflineRequests.MAX_TILES
++                    )) {
++                        region.setDownloadState(OfflineRegion.STATE_INACTIVE)
++                        BrightOfflineRequests.end(id)
++                        emitOnError(makeErrorPayload(id, "OpenFreeMap offline pack exceeds download limits"))
++                        return
++                    }
++                    if (status.isComplete) BrightOfflineRequests.end(id)
+                     if (shouldSendUpdate(System.currentTimeMillis(), status)) {
+                         emitOnProgress(makeRegionStatus(id, status))
+                         timestamp = System.currentTimeMillis()
+@@ -546,7 +563,40 @@ class MLRNOfflineModule(
+             },
+         )
+ 
+-        region.setDownloadState(OfflineRegion.STATE_ACTIVE)
++        startPack(id, region) { error ->
++            if (error != null) emitOnError(makeErrorPayload(id, error))
++        }
++    }
++
++    private fun isPublicBright(region: OfflineRegion): Boolean =
++        (region.definition as? OfflineTilePyramidRegionDefinition)?.styleURL ==
++            "https://tiles.openfreemap.org/styles/bright"
++
++    private fun startPack(id: String, region: OfflineRegion, done: (String?) -> Unit) {
++        if (!isPublicBright(region)) {
++            region.setDownloadState(OfflineRegion.STATE_ACTIVE)
++            done(null)
++            return
++        }
++
++        region.getStatus(object : OfflineRegion.OfflineRegionStatusCallback {
++            override fun onStatus(status: OfflineRegionStatus?) {
++                when {
++                    status == null -> done("Could not read offline pack status")
++                    status.isComplete -> done(null)
++                    !BrightOfflineRequests.begin(id, status.completedResourceSize, status.completedTileCount) ->
++                        done("Another Bright pack is downloading or the download limit was reached")
++                    else -> {
++                        region.setDownloadState(OfflineRegion.STATE_ACTIVE)
++                        done(null)
++                    }
++                }
++            }
++
++            override fun onError(error: String?) {
++                done(error ?: "Could not read offline pack status")
++            }
++        })
+     }
+ 
+     private fun makeErrorPayload(
+diff --git a/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt b/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
+index ded923922f1b83ec71045cd883966d3d398d259f..586c6b0abff892219bf48753e20e899f2e031933 100644
+--- a/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
++++ b/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
+@@ -1,6 +1,5 @@
+ package org.maplibre.reactnative.modules
+ 
+-import android.util.Log
+ import com.facebook.react.bridge.ReactApplicationContext
+ import com.facebook.react.module.annotations.ReactModule
+ import okhttp3.Dispatcher
+@@ -16,6 +15,22 @@ class MLRNTransformRequestModule(
+         const val NAME = "MLRNTransformRequestModule"
+ 
+         private var transformRequestInterceptorAdded = false
++
++        @Synchronized
++        internal fun ensureInterceptorAdded() {
++            if (transformRequestInterceptorAdded) return
++            val dispatcher = Dispatcher().apply {
++                maxRequests = 4
++                maxRequestsPerHost = 4
++            }
++            val client = OkHttpClient.Builder()
++                .addInterceptor(TransformRequestInterceptor.INSTANCE)
++                .addNetworkInterceptor(BrightOfflineRequests)
++                .dispatcher(dispatcher)
++                .build()
++            HttpRequestUtil.setOkHttpClient(client)
++            transformRequestInterceptorAdded = true
++        }
+     }
+ 
+     override fun getName() = NAME
+@@ -28,20 +43,6 @@ class MLRNTransformRequestModule(
+         }
+     }
+ 
+-    private fun ensureInterceptorAdded() {
+-        if (!transformRequestInterceptorAdded) {
+-            Log.i(NAME, "Add interceptor")
+-            val httpClient =
+-                OkHttpClient
+-                    .Builder()
+-                    .addInterceptor(TransformRequestInterceptor.INSTANCE)
+-                    .dispatcher(getDispatcher())
+-                    .build()
+-            HttpRequestUtil.setOkHttpClient(httpClient)
+-            transformRequestInterceptorAdded = true
+-        }
+-    }
+-
+     override fun addUrlTransform(
+         id: String,
+         match: String?,
+@@ -134,11 +135,4 @@ class MLRNTransformRequestModule(
+         }
+     }
+ 
+-    private fun getDispatcher(): Dispatcher {
+-        val dispatcher = Dispatcher()
+-        // Matches core limit set on
+-        // https://github.com/mapbox/mapbox-gl-native/blob/master/platform/android/src/http_file_source.cpp#L192
+-        dispatcher.maxRequestsPerHost = 20
+-        return dispatcher
+-    }
+ }
+diff --git a/ios/modules/offline/MLRNOfflineModule.mm b/ios/modules/offline/MLRNOfflineModule.mm
+index 456c311a2e82799a9d10e6dce84d11b9c30306a0..18f44d7ef6371e2196d0040ae29690db23027549 100644
+--- a/ios/modules/offline/MLRNOfflineModule.mm
++++ b/ios/modules/offline/MLRNOfflineModule.mm
+@@ -86,6 +86,10 @@ static const NSInteger MLRN_MIGRATION_VERSION = 1;
+   }
+ }
+ 
++- (NSNumber *)supportsBrightOffline {
++  return @NO;
++}
++
+ - (void)createPack:(JS::NativeOfflineModule::NativeOfflinePackCreateOptions &)options
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject {
+diff --git a/src/modules/offline/NativeOfflineModule.ts b/src/modules/offline/NativeOfflineModule.ts
+index d2073e3ddd5af1108e8035db1657a07b8d1ead6a..c0914818c827b83113234d43ad859182129338f1 100644
+--- a/src/modules/offline/NativeOfflineModule.ts
++++ b/src/modules/offline/NativeOfflineModule.ts
+@@ -34,6 +34,7 @@ type NativeOfflinePackError = {
+ };
+ 
+ export interface Spec extends TurboModule {
++  supportsBrightOffline(): boolean;
+   createPack(
+     options: NativeOfflinePackCreateOptions,
+   ): Promise<NativeOfflinePack>;

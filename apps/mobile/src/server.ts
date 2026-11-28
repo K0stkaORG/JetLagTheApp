@@ -1,4 +1,4 @@
-import type { LobbyListResponse, LoginResponse, RevalidateResponse } from "@jetlag/shared-types";
+import type { GetDatasetResponse, LobbyListResponse, LoginResponse, RevalidateResponse } from "@jetlag/shared-types";
 
 export class ServerError extends Error {
 	constructor(
@@ -105,4 +105,18 @@ export function rejectedSession(error: unknown) {
 		(error.status === 401 ||
 			(error.status === 400 && error.message === "You are not authorized to perform this action."))
 	);
+}
+
+export async function getDataset(server: string, token: string, datasetId: number): Promise<GetDatasetResponse> {
+	const dataset = await request(server, "dataset", { token, body: { datasetId } });
+	if (
+		dataset?.metadata?.datasetId !== datasetId ||
+		typeof dataset.metadata.name !== "string" ||
+		!Number.isInteger(dataset.metadata.metadataId) ||
+		!Number.isInteger(dataset.version) ||
+		!dataset.data ||
+		typeof dataset.data !== "object"
+	)
+		throw new Error("The server returned invalid dataset files.");
+	return dataset;
 }

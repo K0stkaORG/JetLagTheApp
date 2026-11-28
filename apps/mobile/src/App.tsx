@@ -13,12 +13,20 @@ import {
 	View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import GameScreen from "./GameScreen";
+import OfflineMapDownload from "./OfflineMapDownload";
+import OfflineMapsList from "./OfflineMapsList";
+import type { GameAccessRejection } from "./game-session";
 import { getLobby, register, rejectedSession, revalidate, serverAddress, signIn, verifyServer } from "./server";
-import { readSettings, saveSettings, type Settings } from "./settings";
+import { clearSavedGame, readSettings, saveSettings, type Settings } from "./settings";
 
 function MobileApp() {
 	const [settings, setSettings] = useState<Settings | null>(null);
+
+	const [mapRevision, setMapRevision] = useState(0);
 	const [lobby, setLobby] = useState<LobbyListResponse | null>(null);
+	const [switchingServer, setSwitchingServer] = useState(false);
+	const [notice, setNotice] = useState("");
 	const [address, setAddress] = useState("");
 	const [nickname, setNickname] = useState("");
 	const [password, setPassword] = useState("");
@@ -34,6 +42,18 @@ function MobileApp() {
 		setSettings(next);
 	}, []);
 
+	const expireSession = useCallback(
+		async (server: string) => {
+			await save({ server });
+			await clearSavedGame();
+			needsRevalidation.current = false;
+			setLobby(null);
+			setNotice("");
+			throw new Error("Your session expired. Sign in again.");
+		},
+		[save],
+	);
+
 	const loadLobby = useCallback(
 		async (current: Settings) => {
 			if (!current.session) return;
@@ -48,13 +68,13 @@ function MobileApp() {
 				}
 				setLobby(await getLobby(server, token));
 			} catch (error) {
-				if (!rejectedSession(error)) throw error;
-				await save({ server });
-				setLobby(null);
-				throw new Error("Your session expired. Sign in again.");
+				if (!rejectedSession(error)) {
+					throw new Error("Could not refresh the lobby. Reconnect and try again.");
+				}
+				await expireSession(server);
 			}
 		},
-		[save],
+		[save, expireSession],
 	);
 
 	const run = useCallback(async (task: () => Promise<void>) => {
@@ -82,7 +102,7 @@ function MobileApp() {
 				setStarting(false);
 				if (saved?.session) {
 					needsRevalidation.current = true;
-					await loadLobby(saved);
+					if (!saved.selectedGame) await loadLobby(saved);
 				}
 			}),
 		[loadLobby, run],
@@ -97,6 +117,14 @@ function MobileApp() {
 			const server = serverAddress(address);
 			await verifyServer(server);
 			await save({ server });
+			await clearSavedGame();
+			setSwitchingServer(false);
+			setLobby(null);
+			setNotice("");
+			setPassword("");
+			setNickname("");
+			setCreatingAccount(false);
+			needsRevalidation.current = false;
 		});
 
 	const authenticate = () =>
@@ -118,15 +146,63 @@ function MobileApp() {
 	const leave = (next: Settings | null) =>
 		run(async () => {
 			await save(next);
+			await clearSavedGame();
+			setNotice("");
 			needsRevalidation.current = false;
 			setLobby(null);
 			setPassword("");
 			setCreatingAccount(false);
 		});
 
+	const handleAccessLoss = useCallback(
+		(reason: GameAccessRejection) =>
+			run(async () => {
+				if (!settings?.selectedGame) return;
+				const server = settings.server;
+				if (reason === "session-rejected") {
+					await expireSession(server);
+					return;
+				}
+				const next = { ...settings, selectedGame: undefined };
+				await save(next);
+				await clearSavedGame();
+				setLobby((current) => current?.filter((game) => game.id !== settings.selectedGame?.id) ?? null);
+				setNotice("You no longer have access to that game.");
+				await loadLobby(next);
+			}),
+		[settings, run, save, loadLobby, expireSession],
+	);
+
+	const selectedGame = settings?.selectedGame;
+	const signedIn = settings?.session;
+	if (selectedGame && settings?.session && !switchingServer) {
+		return (
+			<GameScreen
+				key={selectedGame.selectionId}
+				game={selectedGame}
+				server={settings.server}
+				token={settings.session.token}
+				nickname={settings.session.nickname}
+				onAccessLoss={handleAccessLoss}
+				recoveryError={error}
+				onSwitchServer={() => {
+					setAddress("");
+					setError("");
+					setSwitchingServer(true);
+				}}
+				onBack={() =>
+					run(async () => {
+						const next = { ...settings, selectedGame: undefined };
+						await save(next);
+						await loadLobby(next);
+					})
+				}
+			/>
+		);
+	}
+
 	return (
 		<SafeAreaView style={styles.screen}>
-			<StatusBar style="light" />
 			<KeyboardAvoidingView
 				style={styles.screen}
 				behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -147,7 +223,7 @@ function MobileApp() {
 								accessibilityLabel="Restoring sign-in"
 							/>
 						)
-					) : !settings ? (
+					) : !settings || switchingServer ? (
 						<View style={styles.panel}>
 							<Text style={styles.heading}>Connect to a server</Text>
 							<Text style={styles.label}>Server address</Text>
@@ -169,8 +245,18 @@ function MobileApp() {
 								onPress={chooseServer}
 								disabled={busy || !address.trim()}
 							/>
+							{switchingServer && (
+								<Button
+									title="Cancel"
+									disabled={busy}
+									onPress={() => {
+										setError("");
+										setSwitchingServer(false);
+									}}
+								/>
+							)}
 						</View>
-					) : !settings.session ? (
+					) : !signedIn ? (
 						<View style={styles.panel}>
 							<Text style={styles.heading}>{creatingAccount ? "Create an account" : "Sign in"}</Text>
 							<Text style={styles.caption}>{settings.server}</Text>
@@ -222,7 +308,14 @@ function MobileApp() {
 					) : (
 						<View style={styles.panel}>
 							<Text style={styles.heading}>Lobby</Text>
-							<Text style={styles.caption}>Signed in as {settings.session.nickname}</Text>
+							{notice ? <Text style={styles.caption}>{notice}</Text> : null}
+							<Text style={styles.caption}>Signed in as {signedIn.nickname}</Text>
+							<OfflineMapsList
+								key={JSON.stringify([settings.server, signedIn.nickname])}
+								server={settings.server}
+								nickname={signedIn.nickname}
+								onRemoved={() => setMapRevision((value) => value + 1)}
+							/>
 							{lobby?.map((game) => (
 								<View
 									key={game.id}
@@ -235,6 +328,36 @@ function MobileApp() {
 										{game.players.online}/{game.players.total} online ·{" "}
 										{Math.floor(game.gameTime / 1000)}s elapsed
 									</Text>
+									<Button
+										title="Join game"
+										disabled={busy}
+										onPress={() =>
+											run(() =>
+												save({
+													...settings,
+													selectedGame: {
+														id: game.id,
+														datasetId: game.datasetId,
+														type: game.type,
+														selectionId: `${Date.now()}-${Math.random()}`,
+													},
+												}),
+											)
+										}
+									/>
+									<OfflineMapDownload
+										key={JSON.stringify([
+											settings.server,
+											signedIn.nickname,
+											game.datasetId,
+											mapRevision,
+										])}
+										server={settings.server}
+										nickname={signedIn.nickname}
+										token={signedIn.token}
+										datasetId={game.datasetId}
+										preview
+									/>
 								</View>
 							))}
 							{lobby?.length === 0 && (
@@ -274,6 +397,7 @@ function MobileApp() {
 export default function App() {
 	return (
 		<SafeAreaProvider>
+			<StatusBar style="light" />
 			<MobileApp />
 		</SafeAreaProvider>
 	);

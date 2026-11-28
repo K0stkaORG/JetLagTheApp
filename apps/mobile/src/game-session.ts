@@ -1,0 +1,237 @@
+import {
+	type BaseClientToServerEvents,
+	type BaseServerToClientEvents,
+	type JoinGameDataPacket,
+	type Point,
+	type TimelinePhase,
+} from "@jetlag/shared-types";
+import { applyPatches, enablePatches } from "immer";
+import { io, type Socket } from "socket.io-client";
+import { parseSnapshot, restoredClock, type SavedGameView } from "./saved-game";
+
+enablePatches();
+
+export type GameAccessRejection = "session-rejected" | "game-access-lost";
+
+export type GameSessionView = {
+	snapshot: JoinGameDataPacket | null;
+	live: boolean;
+	syncedAt: number | null;
+	clockReceivedAt: number;
+	error: string | null;
+	rejection?: GameAccessRejection;
+};
+
+export function openGameSession(
+	server: string,
+	token: string,
+	gameId: number,
+	publish: (view: GameSessionView) => void,
+	saved?: SavedGameView | null,
+	nickname?: string,
+) {
+	const address = new URL(server);
+	const socket: Socket<BaseServerToClientEvents, BaseClientToServerEvents> = io(address.origin, {
+		path: `${address.pathname.replace(/\/+$/, "")}/socket.io`,
+		auth: { token: `${gameId}:${token}` },
+		autoConnect: false,
+		forceNew: true,
+		reconnection: false,
+		timeout: 8000,
+	});
+	let snapshot: JoinGameDataPacket | null = null;
+	let timeout: ReturnType<typeof setTimeout> | undefined;
+	let closed = false;
+	let connection = 0;
+	let lastSnapshot = saved?.snapshot ?? null;
+	let syncedAt = saved?.syncedAt ?? null;
+	let clockReceivedAt = saved ? restoredClock(saved, Date.now(), performance.now()) : 0;
+	let retryTimer: ReturnType<typeof setTimeout> | undefined;
+	let attempts = 0;
+
+	let pendingPosition:
+		| {
+				cords: Point;
+				finish: (result: true | "unknown" | Error) => void;
+		  }
+		| undefined;
+
+	const publishView = (error: string | null = null, rejection?: GameAccessRejection) =>
+		publish({ snapshot: lastSnapshot, live: snapshot !== null, error, clockReceivedAt, syncedAt, rejection });
+	const confirm = () => {
+		lastSnapshot = snapshot;
+		syncedAt = Date.now();
+		publishView();
+	};
+	const update = (change: (current: JoinGameDataPacket) => JoinGameDataPacket) => {
+		if (!snapshot) return;
+		snapshot = change(snapshot);
+		confirm();
+	};
+
+	const retry = () => {
+		if (closed) return;
+		connection++;
+		pendingPosition?.finish("unknown");
+		snapshot = null;
+		socket.disconnect();
+		clearTimeout(retryTimer);
+		clearTimeout(timeout);
+		publishView();
+		timeout = setTimeout(() => scheduleRetry("Still waiting for fresh game data."), 10000);
+		socket.connect();
+	};
+	const scheduleRetry = (message: string) => {
+		clearTimeout(timeout);
+		clearTimeout(retryTimer);
+		publishView(message);
+		const delay = Math.min(1000 * 2 ** attempts++, 30000);
+		retryTimer = setTimeout(retry, delay);
+	};
+	socket.on("connect_error", (error) => {
+		const code = (error as Error & { data?: { code?: unknown } }).data?.code;
+		const rejection =
+			code === "session-rejected" || error.message === "Authentication failed: Invalid token"
+				? "session-rejected"
+				: code === "game-access-lost"
+					? "game-access-lost"
+					: null;
+		if (!rejection) {
+			scheduleRetry("Could not reach the game server.");
+			return;
+		}
+		clearTimeout(timeout);
+		clearTimeout(retryTimer);
+		closed = true;
+		connection++;
+		pendingPosition?.finish("unknown");
+		snapshot = null;
+		lastSnapshot = null;
+		syncedAt = null;
+		socket.disconnect();
+		publishView(null, rejection);
+	});
+	socket.on("disconnect", (reason) => {
+		if (reason === "io client disconnect") return;
+		connection++;
+		pendingPosition?.finish("unknown");
+		snapshot = null;
+		scheduleRetry("Connection lost.");
+	});
+	socket.on("general.shutdown", () => {
+		connection++;
+		pendingPosition?.finish("unknown");
+		snapshot = null;
+		socket.disconnect();
+		scheduleRetry("The game server shut down.");
+	});
+	socket.on("general.error", ({ message }) => {
+		if (message === "Cannot update position when the game is not running")
+			pendingPosition?.finish(new Error(message));
+		publishView(message);
+	});
+	socket.on("general.game.joinDataPacket", (data) => {
+		const parsed = parseSnapshot(data);
+		if (!parsed.success || parsed.data.game.id !== gameId) {
+			if (!snapshot) scheduleRetry("Received invalid game data.");
+			return;
+		}
+		clearTimeout(timeout);
+		clearTimeout(retryTimer);
+		attempts = 0;
+		snapshot = parsed.data;
+		clockReceivedAt = performance.now();
+		confirm();
+	});
+
+	socket.on("general.state.update", (data) => {
+		if (!snapshot) return;
+		try {
+			const state = applyPatches(snapshot.state, data.patches);
+			if (!state || typeof state !== "object" || Array.isArray(state)) throw new Error("Invalid game state");
+			update((current) => ({ ...current, state }));
+		} catch {
+			retry();
+		}
+	});
+
+	const updateTimeline = (phase: TimelinePhase, gameTime?: number, sync?: Date) => {
+		if (!snapshot) return;
+		clockReceivedAt = performance.now();
+		update((current) => ({
+			...current,
+			timeline: {
+				phase,
+				gameTime: gameTime ?? current.timeline.gameTime,
+				sync: sync ? new Date(sync) : current.timeline.sync,
+			},
+		}));
+	};
+	socket.on("general.timeline.start", ({ sync }) => updateTimeline("in-progress", 0, sync));
+	socket.on("general.timeline.pause", ({ gameTime, sync }) => updateTimeline("paused", gameTime, sync));
+	socket.on("general.timeline.resume", ({ gameTime, sync }) => updateTimeline("in-progress", gameTime, sync));
+	socket.on("general.timeline.end", ({ gameTime }) => updateTimeline("ended", gameTime));
+
+	socket.on("general.player.isOnlineUpdate", ({ userId, isOnline }) =>
+		update((current) => ({
+			...current,
+			players: current.players.map((player) => (player.id === userId ? { ...player, isOnline } : player)),
+		})),
+	);
+	socket.on("general.player.positionUpdate", ({ userId, cords, gameTime }) => {
+		const pending = pendingPosition;
+		if (
+			pending &&
+			snapshot?.players.some((player) => player.id === userId && player.nickname === nickname) &&
+			pending.cords.coordinates[0] === cords.coordinates[0] &&
+			pending.cords.coordinates[1] === cords.coordinates[1]
+		) {
+			pending.finish(true);
+		}
+		update((current) => ({
+			...current,
+			players: current.players.map((player) =>
+				player.id === userId ? { ...player, position: { cords, gameTime } } : player,
+			),
+		}));
+	});
+
+	retry();
+	return {
+		retry,
+		retryIfWaiting() {
+			if (!snapshot) retry();
+		},
+		async sendPosition(readPosition: () => Point | Promise<Point>) {
+			const canSend = () => socket.connected && snapshot?.timeline.phase === "in-progress";
+			if (!canSend()) return false;
+			const startedOn = connection;
+			const cords = await readPosition();
+			if (startedOn !== connection || !canSend()) return false;
+			if (pendingPosition) return false;
+			return new Promise<true | "unknown">((resolve, reject) => {
+				const timer = setTimeout(retry, 8000);
+				pendingPosition = {
+					cords,
+					finish(result) {
+						clearTimeout(timer);
+						pendingPosition = undefined;
+						if (result instanceof Error) reject(result);
+						else resolve(result);
+					},
+				};
+				socket.emit("general.player.positionUpdate", { cords });
+			});
+		},
+		close() {
+			closed = true;
+			connection++;
+			pendingPosition?.finish("unknown");
+			snapshot = null;
+			clearTimeout(timeout);
+			clearTimeout(retryTimer);
+			socket.removeAllListeners();
+			socket.disconnect();
+		},
+	};
+}

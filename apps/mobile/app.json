@@ -1,55 +1,55 @@
 {
-	"expo": {
-		"name": "jetlag",
-		"slug": "jetlag",
-		"version": "1.0.0",
-		"orientation": "portrait",
-		"icon": "./assets/images/icon.png",
-		"scheme": "jetlag",
-		"userInterfaceStyle": "automatic",
-		"ios": {
-			"icon": "./assets/images/icon.png",
-			"bundleIdentifier": "com.krychlic.jetlag"
-		},
-		"android": {
-			"adaptiveIcon": {
-				"backgroundColor": "#213042",
-				"foregroundImage": "./assets/images/android-icon-foreground.png",
-				"backgroundImage": "./assets/images/android-icon-background.png"
-			},
-			"predictiveBackGestureEnabled": false,
-			"package": "com.krychlic.jetlag"
-		},
-		"web": {
-			"output": "single",
-			"favicon": "./assets/images/favicon.png"
-		},
-		"plugins": [
-			["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
-			[
-				"expo-splash-screen",
-				{
-					"backgroundColor": "#F0F0F0",
-					"android": {
-						"image": "./assets/images/splash-icon.png",
-						"imageWidth": 120
-					}
-				}
-			],
-			"expo-font",
-			"expo-image",
-			[
-				"expo-location",
-				{
-					"locationWhenInUsePermission": "Allow JetLag to share your position with players in your game."
-				}
-			],
-			"@maplibre/maplibre-react-native",
-			"expo-secure-store",
-			"expo-web-browser"
-		],
-		"experiments": {
-			"reactCompiler": true
-		}
-	}
+  "expo": {
+    "name": "jetlag",
+    "slug": "jetlag",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "jetlag",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.krychlic.jetlag"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#213042",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.krychlic.jetlag"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F0F0F0",
+          "android": {
+            "image": "./assets/images/splash-icon.png",
+            "imageWidth": 120
+          }
+        }
+      ],
+      "expo-font",
+      "expo-image",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow JetLag to share your position with players in your game."
+        }
+      ],
+      "@maplibre/maplibre-react-native",
+      "expo-secure-store",
+      "expo-web-browser"
+    ],
+    "experiments": {
+      "reactCompiler": true
+    }
+  }
 }

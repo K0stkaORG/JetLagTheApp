@@ -1,11 +1,12 @@
 packages:
-    - apps/*
-    - packages/*
+  - apps/*
+  - packages/*
 
 allowBuilds:
-    bcrypt: true
-    esbuild: true
-    msgpackr-extract: true
+  bcrypt: true
+  esbuild: true
+  msgpackr-extract: true
+  unrs-resolver: true
 
 minimumReleaseAgeExclude:
     - '@expo/cli@58.1.22'
@@ -35,10 +36,13 @@ minimumReleaseAgeExclude:
 
 nodeLinker: hoisted
 
+patchedDependencies:
+  '@maplibre/maplibre-react-native@11.3.7': apps/mobile/patches/@maplibre__maplibre-react-native@11.3.7.patch
+
 supportedArchitectures:
-    os:
-        - win32
-        - linux
-    cpu:
-        - x64
-        - arm64
+  os:
+    - win32
+    - linux
+  cpu:
+    - x64
+    - arm64

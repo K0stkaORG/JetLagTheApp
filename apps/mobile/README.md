@@ -54,3 +54,15 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Offline maps
+
+The mobile app streams OpenFreeMap Bright by default. Android builds with the
+included MapLibre patch can also download Bright offline packs. The patch limits
+map requests to four in flight, identifies JetLag in the User-Agent, and enforces
+the public service's per-download budgets. Rebuild the Android app after
+installing the patch.
+
+To use an offline-enabled tile host, set `EXPO_PUBLIC_OFFLINE_MAP_STYLE_URL` to
+its style JSON. The app uses that URL for both streaming and offline packs.
+On iOS, offline packs currently require this alternative source.

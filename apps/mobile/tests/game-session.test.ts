@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { Server } from "socket.io";
+import { openGameSession, type GameSessionView } from "../src/game-session";
+import type { SavedGameView } from "../src/saved-game";
+
+test("joining waits for the selected snapshot and recovers from a failed patch", async () => {
+	const http = createServer();
+	const server = new Server(http, { path: "/jetlag/socket.io" });
+	const views: GameSessionView[] = [];
+	http.listen(0, "127.0.0.1");
+	await once(http, "listening");
+	const address = http.address();
+	assert(address && typeof address !== "string");
+	const connected = once(server, "connection", { signal: AbortSignal.timeout(5000) });
+	const session = openGameSession(
+		`http://127.0.0.1:${address.port}/jetlag`,
+		"fixture-token",
+		42,
+		(view) => views.push(view),
+		null,
+		"Runner",
+	);
+	try {
+		const [socket] = await connected;
+		assert.equal(socket.handshake.auth.token, "42:fixture-token");
+		assert.equal(views.at(-1)?.snapshot, null);
+		assert.equal(await session.sendPosition(() => ({ type: "Point", coordinates: [14, 50] })), false);
+
+		const snapshot = {
+			game: { id: 42, type: "hideAndSeek", settings: {} },
+			timeline: { sync: new Date().toISOString(), phase: "in-progress", gameTime: 1000 },
+			players: [
+				{
+					id: 1,
+					nickname: "Runner",
+					colors: { light: "#fff", dark: "#000" },
+					isOnline: true,
+					position: { cords: { type: "Point", coordinates: [0, 0] }, gameTime: 0 },
+				},
+			],
+			state: { gamePhase: "hiding" },
+		};
+		socket.emit("general.game.joinDataPacket", { ...snapshot, game: { ...snapshot.game, id: 99 } });
+		await waitFor(() => Boolean(views.at(-1)?.error));
+		assert.equal(views.at(-1)?.snapshot, null);
+		socket.emit("general.game.joinDataPacket", snapshot);
+		await waitFor(() => views.at(-1)?.snapshot?.state.gamePhase === "hiding");
+		const position = once(socket, "general.player.positionUpdate", { signal: AbortSignal.timeout(5000) });
+		const sent = session.sendPosition(() => ({ type: "Point", coordinates: [14, 50] }));
+		const [data] = await position;
+		assert.deepEqual(data, { cords: { type: "Point", coordinates: [14, 50] } });
+		socket.emit("general.player.positionUpdate", { userId: 1, cords: data.cords, gameTime: 1500 });
+		assert.equal(await sent, true);
+
+		socket.emit("general.state.update", { patches: [{ op: "replace", path: ["gamePhase"], value: "seeking" }] });
+		await waitFor(() => views.at(-1)?.snapshot?.state.gamePhase === "seeking");
+		const pendingPosition = Promise.withResolvers<{ type: "Point"; coordinates: [number, number] }>();
+		const sendFromOldConnection = session.sendPosition(() => pendingPosition.promise);
+		const unconfirmed = once(socket, "general.player.positionUpdate", { signal: AbortSignal.timeout(5000) });
+		const interrupted = session.sendPosition(() => ({ type: "Point", coordinates: [15, 51] }));
+		const [unconfirmedData] = await unconfirmed;
+		let replayed = false;
+		server.once("connection", (replacement) => {
+			replacement.on("general.player.positionUpdate", () => {
+				replayed = true;
+			});
+		});
+		const reconnected = once(server, "connection", { signal: AbortSignal.timeout(5000) });
+		socket.emit("general.state.update", { patches: [{ op: "replace", path: ["missing", "field"], value: 1 }] });
+		const [replacement] = await reconnected;
+		assert.equal(await interrupted, "unknown");
+		socket.emit("general.player.positionUpdate", { userId: 1, cords: unconfirmedData.cords, gameTime: 1900 });
+		assert.equal(views.at(-1)?.live, false);
+		assert.equal(views.at(-1)?.snapshot?.state.gamePhase, "seeking");
+		assert.equal(await session.sendPosition(() => ({ type: "Point", coordinates: [14, 50] })), false);
+		replacement.emit("general.game.joinDataPacket", snapshot);
+		await waitFor(() => views.at(-1)?.snapshot?.state.gamePhase === "hiding");
+		pendingPosition.resolve({ type: "Point", coordinates: [14, 50] });
+		assert.equal(await sendFromOldConnection, false);
+		replacement.emit("general.timeline.pause", { gameTime: 2100, sync: new Date().toISOString() });
+		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "paused");
+		assert.equal(views.at(-1)?.snapshot?.timeline.gameTime, 2100);
+		const retries = once(server, "connection", { signal: AbortSignal.timeout(5000) });
+		replacement.disconnect();
+		const [recovered] = await retries;
+		assert.equal(views.at(-1)?.live, false);
+		assert.equal(views.at(-1)?.snapshot?.timeline.gameTime, 2100);
+		assert.equal(await session.sendPosition(() => ({ type: "Point", coordinates: [14, 50] })), false);
+		recovered.emit("general.game.joinDataPacket", snapshot);
+		await waitFor(() => views.at(-1)?.live === true);
+		assert.equal(views.at(-1)?.snapshot?.timeline.gameTime, 1000);
+		recovered.emit("general.timeline.pause", { gameTime: 2100, sync: new Date().toISOString() });
+		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "paused");
+		assert.equal(await session.sendPosition(() => ({ type: "Point", coordinates: [14, 50] })), false);
+		assert.equal(replayed, false);
+		const published = views.length;
+		session.close();
+		const nextViews: GameSessionView[] = [];
+		const newGame = once(server, "connection", { signal: AbortSignal.timeout(5000) });
+		const nextSession = openGameSession(`http://127.0.0.1:${address.port}/jetlag`, "new-token", 99, (view) =>
+			nextViews.push(view),
+		);
+		try {
+			const [nextSocket] = await newGame;
+			assert.equal(nextSocket.handshake.auth.token, "99:new-token");
+			recovered.emit("general.game.joinDataPacket", snapshot);
+			nextSocket.emit("general.game.joinDataPacket", { ...snapshot, game: { ...snapshot.game, id: 99 } });
+			await waitFor(() => nextViews.at(-1)?.live === true);
+			assert.equal(views.length, published);
+			assert.equal(nextViews.at(-1)?.snapshot?.game.id, 99);
+		} finally {
+			nextSession.close();
+		}
+		assert.equal(await session.sendPosition(() => ({ type: "Point", coordinates: [14, 50] })), false);
+	} finally {
+		session.close();
+		await server.close();
+	}
+});
+
+test("temporary connection failure retries while explicit access rejections stop the session", async () => {
+	const http = createServer();
+	const server = new Server(http);
+	const attempts = new Map<string, number>();
+	server.use((socket, next) => {
+		const key = socket.handshake.auth.token as string;
+		attempts.set(key, (attempts.get(key) ?? 0) + 1);
+		const code = key.split(":")[1];
+		if (code === "session-rejected") return next(new Error("Authentication failed: Invalid token"));
+		if (code === "temporary")
+			return next(new Error("Authentication failed: User 1 does not have access to game 42"));
+		next(Object.assign(new Error("Connection rejected"), { data: { code } }));
+	});
+	http.listen(0, "127.0.0.1");
+	await once(http, "listening");
+	const address = http.address();
+	assert(address && typeof address !== "string");
+	const views = new Map<string, GameSessionView>();
+	const keys = ["temporary", "session-rejected", "game-access-lost"];
+	const host = `http://127.0.0.1:${address.port}`;
+	const saved: SavedGameView = {
+		scope: { server: host, nickname: "Runner", game: { id: 42, type: "hideAndSeek", selectionId: "fixture" } },
+		snapshot: {
+			game: { id: 42, type: "hideAndSeek", settings: {} },
+			timeline: { sync: new Date(), phase: "paused", gameTime: 5000 },
+			players: [],
+			state: {},
+		},
+		syncedAt: Date.now(),
+		clockAt: Date.now(),
+	};
+	const sessions = keys.map((key) => openGameSession(host, key, 42, (view) => views.set(key, view), saved));
+	try {
+		await waitFor(() => (attempts.get("42:temporary") ?? 0) >= 2);
+		assert.equal(views.get("temporary")?.rejection, undefined);
+		assert.equal(views.get("temporary")?.snapshot?.timeline.gameTime, 5000);
+		assert.equal(views.get("temporary")?.live, false);
+		assert.equal(views.get("session-rejected")?.snapshot, null);
+		assert.equal(views.get("game-access-lost")?.snapshot, null);
+		assert.equal(views.get("session-rejected")?.rejection, "session-rejected");
+		assert.equal(views.get("game-access-lost")?.rejection, "game-access-lost");
+		assert.equal(attempts.get("42:session-rejected"), 1);
+		assert.equal(attempts.get("42:game-access-lost"), 1);
+	} finally {
+		sessions.forEach((session) => session.close());
+		await server.close();
+	}
+});
+
+async function waitFor(condition: () => boolean) {
+	const timeout = Date.now() + 5000;
+	while (!condition()) {
+		assert(Date.now() < timeout, "expected game update");
+		await delay(10);
+	}
+}
