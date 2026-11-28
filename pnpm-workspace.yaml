@@ -1,18 +1,19 @@
 packages:
-    - apps/*
-    - packages/*
+  - apps/*
+  - packages/*
 
 allowBuilds:
-    bcrypt: true
-    esbuild: true
-    msgpackr-extract: true
+  bcrypt: true
+  esbuild: true
+  msgpackr-extract: true
+  unrs-resolver: true
 
 nodeLinker: hoisted
 
 supportedArchitectures:
-    os:
-        - win32
-        - linux
-    cpu:
-        - x64
-        - arm64
+  os:
+    - win32
+    - linux
+  cpu:
+    - x64
+    - arm64

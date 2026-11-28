@@ -1,6 +1,6 @@
-import type { GameTime, TimelinePhase } from "@jetlag/shared-types";
+import type { GameTime as GameTimeMs, TimelinePhase } from "@jetlag/shared-types";
 import { useEffect, useMemo, useState } from "react";
-import { Text, type TextStyle } from "react-native";
+import { Text, type StyleProp, type TextStyle } from "react-native";
 
 function secondsToHMS(seconds: number): string {
 	const isNegative = seconds < 0;
@@ -19,13 +19,15 @@ function secondsToHMS(seconds: number): string {
 
 type GameTimeProps = {
 	sync: Date | string | null;
-	gameTime: GameTime;
+	gameTime: GameTimeMs;
 	phase: TimelinePhase;
-	style?: TextStyle;
+	style?: StyleProp<TextStyle>;
 };
 
 export default function GameTime({ sync, gameTime, phase, style }: GameTimeProps) {
-	const [now, setNow] = useState(Date.now());
+	// Milliseconds at the last tick; null until the ticker fires, in which case the
+	// render falls back to the raw server-side gameTime.
+	const [now, setNow] = useState<number | null>(null);
 	const syncTime = useMemo(() => (sync ? new Date(sync).getTime() : 0), [sync]);
 
 	useEffect(() => {
@@ -47,10 +49,24 @@ export default function GameTime({ sync, gameTime, phase, style }: GameTimeProps
 	}, [phase, gameTime]);
 
 	if ((phase === "in-progress" || (phase === "not-started" && gameTime < 0)) && sync) {
-		const elapsedMs = now - syncTime;
+		const elapsedMs = now == null ? 0 : now - syncTime;
 		const totalGameTimeMs = gameTime + elapsedMs;
-		return <Text style={style}>{secondsToHMS(Math.floor(totalGameTimeMs / 1000))}</Text>;
+		return (
+			<Text
+				numberOfLines={1}
+				adjustsFontSizeToFit
+				style={style}>
+				{secondsToHMS(Math.floor(totalGameTimeMs / 1000))}
+			</Text>
+		);
 	}
 
-	return <Text style={style}>{secondsToHMS(Math.floor(gameTime / 1000))}</Text>;
+	return (
+		<Text
+			numberOfLines={1}
+			adjustsFontSizeToFit
+			style={style}>
+			{secondsToHMS(Math.floor(gameTime / 1000))}
+		</Text>
+	);
 }

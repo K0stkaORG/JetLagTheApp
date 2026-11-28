@@ -6,12 +6,15 @@ export async function getHidingZone({
 	hidingZoneRadiusMeters,
 	gameAreaPolygon,
 	currentHidingZoneCenterId,
+	currentHidingSpot,
 }: {
 	hiderTeamPosition: Point | null;
 	hidingZoneCenters: Point[];
 	hidingZoneRadiusMeters: number;
 	gameAreaPolygon: Polygon;
 	currentHidingZoneCenterId: number | null;
+	/** The spot the hiders explicitly picked during the hiding phase, if any. */
+	currentHidingSpot: Point | null;
 }): Promise<{
 	/**
 	 * The resolved hiding zone center ID:
@@ -24,7 +27,7 @@ export async function getHidingZone({
 	resolution: "existing" | "nearest" | "random";
 	/** The hiding zone polygon clipped to the game area (for state.hidingZone) */
 	hidingZone: MultiPolygon;
-	/** Center point of the chosen hiding zone (for state.hidingSpot) */
+	/** The hiding spot: the hiders' pick, else their position at hiding end, else the zone center (for state.hidingSpot) */
 	hidingSpot: Point;
 	/**
 	 * Distance in meters the hiders are outside their hiding zone.
@@ -47,10 +50,11 @@ export async function getHidingZone({
 		resolution = "random";
 	}
 
-	const hidingSpot = hidingZoneCenters[hidingZoneCenterId];
-	const hidingZone = boundedCircle(hidingSpot, hidingZoneRadiusMeters, gameAreaPolygon);
+	const hidingZoneCenter = hidingZoneCenters[hidingZoneCenterId];
+	const hidingSpot = currentHidingSpot ?? hiderTeamPosition ?? hidingZoneCenter;
+	const hidingZone = boundedCircle(hidingZoneCenter, hidingZoneRadiusMeters, gameAreaPolygon);
 	const distanceFromHidingZoneMeters =
-		hiderTeamPosition !== null ? distanceMeters(hidingSpot, hiderTeamPosition) - hidingZoneRadiusMeters : null;
+		hiderTeamPosition !== null ? distanceMeters(hidingZoneCenter, hiderTeamPosition) - hidingZoneRadiusMeters : null;
 
 	return {
 		hidingZoneCenterId,

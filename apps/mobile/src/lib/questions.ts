@@ -1,8 +1,8 @@
 import type { GameState } from "@/context/SocketContext";
 import type {
-	DatasetInputFormat,
-	GameStateSaveFormat,
 	GetDatasetResponse,
+	HideAndSeekDatasetInputFormat,
+	HideAndSeekGameStateSaveFormat,
 	Question,
 	User,
 } from "@jetlag/shared-types";
@@ -30,15 +30,42 @@ export type QuestionLogEntry = {
  */
 export function getQuestionsList(dataset: GetDatasetResponse | undefined): { id: number; question: Question }[] {
 	if (!dataset) return [];
-	const data = dataset.data as DatasetInputFormat<"hideAndSeek">;
-	if (!data || typeof data !== "object" || !("questions" in data) || !("gameArea" in data)) return [];
+	const data = dataset.data as unknown;
+
+	// Parsed dataset over HTTP: the server serializes the `questions` IdMap as
+	// {__type: "IdMap", values: [[id, question], ...]} — the questions arrive
+	// pre-parsed (district zones / voronoi cells already computed server-side).
+	if (data && typeof data === "object" && "questions" in data) {
+		const questions = (data as { questions: unknown }).questions;
+		if (
+			questions &&
+			typeof questions === "object" &&
+			"__type" in questions &&
+			(questions as { __type: unknown }).__type === "IdMap"
+		) {
+			const values = (questions as { values?: unknown }).values;
+			if (!Array.isArray(values)) return [];
+
+			return values
+				.filter((entry): entry is [number, Question] => isQuestionEntry(entry))
+				.map(([id, question]) => ({ id, question }));
+		}
+	}
+
+	// Raw input format — re-parse client-side (computes zones/voronoi via turf)
+	const input = data as HideAndSeekDatasetInputFormat;
+	if (!input || typeof input !== "object" || !("questions" in input) || !("gameArea" in input)) return [];
 
 	try {
-		const map = getQuestionsMap(data);
+		const map = getQuestionsMap(input);
 		return map.map((question, id) => ({ id, question }));
 	} catch {
 		return [];
 	}
+}
+
+function isQuestionEntry(entry: unknown): entry is [number, Question] {
+	return Array.isArray(entry) && typeof entry[0] === "number" && !!entry[1] && typeof entry[1] === "object";
 }
 
 /**
@@ -52,7 +79,7 @@ export function getTeam(
 	gameState: GameState | null,
 	user: User | null,
 ): { team: Team; gamePhase: "hiding" | "seeking" | null } {
-	const state = gameState?.state as Partial<GameStateSaveFormat<"hideAndSeek">> | undefined;
+	const state = gameState?.state as Partial<HideAndSeekGameStateSaveFormat> | undefined;
 	const gamePhase = state?.gamePhase === "seeking" ? "seeking" : state?.gamePhase === "hiding" ? "hiding" : null;
 
 	let team: Team = "seekers";

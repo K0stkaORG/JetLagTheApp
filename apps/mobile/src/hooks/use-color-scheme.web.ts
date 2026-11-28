@@ -1,21 +1,24 @@
-import { useEffect, useState } from 'react';
-import { useColorScheme as useRNColorScheme } from 'react-native';
+import { useEffect, useState } from "react";
+import { useColorScheme as useRNColorScheme } from "react-native";
 
 /**
  * To support static rendering, this value needs to be re-calculated on the client side for web
  */
 export function useColorScheme() {
-  const [hasHydrated, setHasHydrated] = useState(false);
+	const [hasHydrated, setHasHydrated] = useState(false);
 
-  useEffect(() => {
-    setHasHydrated(true);
-  }, []);
+	useEffect(() => {
+		// Hydration is the external system being synchronized here: the flag must
+		// flip after the client render to avoid an SSR markup mismatch.
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		setHasHydrated(true);
+	}, []);
 
-  const colorScheme = useRNColorScheme();
+	const colorScheme = useRNColorScheme();
 
-  if (hasHydrated) {
-    return colorScheme;
-  }
+	if (hasHydrated) {
+		return colorScheme;
+	}
 
-  return 'light';
+	return "light";
 }

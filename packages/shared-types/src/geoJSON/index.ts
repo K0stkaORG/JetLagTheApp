@@ -2,6 +2,7 @@ export * from "./boundedCircle";
 export * from "./circlesAroundPoints";
 export * from "./clip";
 export * from "./distanceMeters";
+export * from "./isPointInPolygon";
 export * from "./joinedCirclesAroundPoints";
 export * from "./nearestPoint";
 export * from "./sphericalMean";

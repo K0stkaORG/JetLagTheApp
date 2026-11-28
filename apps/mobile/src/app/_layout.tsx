@@ -2,6 +2,7 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { SocketProvider } from "@/context/SocketContext";
 import { Stack, useRootNavigationState, useRouter, useSegments } from "expo-router";
 import { useEffect, useRef } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 function RootLayoutNav() {
 	const { isLoading, serverUrl, token, isInGame } = useAuth();
@@ -30,7 +31,7 @@ function RootLayoutNav() {
 		}
 
 		wasInGameRef.current = isInGame;
-	}, [isLoading, serverUrl, token, isInGame, segments, navigationState?.key]);
+	}, [isLoading, serverUrl, token, isInGame, segments, navigationState?.key, router]);
 
 	return <Stack screenOptions={{ headerShown: false }} />;
 }
@@ -39,7 +40,9 @@ export default function RootLayout() {
 	return (
 		<AuthProvider>
 			<SocketProvider>
-				<RootLayoutNav />
+				<GestureHandlerRootView style={{ flex: 1 }}>
+					<RootLayoutNav />
+				</GestureHandlerRootView>
 			</SocketProvider>
 		</AuthProvider>
 	);

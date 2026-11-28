@@ -21,6 +21,7 @@ export async function onSeekingPhaseStart(this: HideAndSeekServer) {
 			hidingZoneRadiusMeters: this.dataset.hidingZoneRadiusMeters,
 			gameAreaPolygon: this.dataset.gameArea.polygon,
 			currentHidingZoneCenterId: this.state.current.hidingZoneCenterId,
+			currentHidingSpot: this.state.current.hidingSpot,
 		});
 
 	// Notify players if the hiding zone was auto-assigned

@@ -1,19 +1,39 @@
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/use-theme";
 import type { LobbyInfo } from "@jetlag/shared-types";
+import * as Network from "expo-network";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LobbyScreen() {
-	const { lobby, user, logout, refreshLobby, error, activeGameId, setActiveGame } = useAuth();
+	const {
+		lobby,
+		datasets,
+		user,
+		logout,
+		refreshLobby,
+		downloadDataset,
+		error,
+		activeGameId,
+		setActiveGame,
+		networkType,
+	} = useAuth();
 	const router = useRouter();
 	const [refreshing, setRefreshing] = useState(false);
+	const [downloadingIds, setDownloadingIds] = useState<Set<number>>(new Set());
 	const theme = useTheme();
 	const styles = useMemo(() => createStyles(theme), [theme]);
 
+	// Datasets auto-download on Wi-Fi/ethernet. On cellular we only keep cached
+	// datasets, so warn that a manual download will consume mobile data.
+	const isMobileData = networkType === Network.NetworkStateType.CELLULAR;
+
 	useEffect(() => {
+		// Refresh once on mount; refreshLobby's identity is not stable, so it is
+		// intentionally left out of the dependencies.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 		refreshLobby();
 	}, []);
 
@@ -26,6 +46,19 @@ export default function LobbyScreen() {
 	const handleJoinGame = async (gameId: number) => {
 		await setActiveGame(gameId);
 		router.push("/game");
+	};
+
+	const handleDownloadDataset = async (datasetId: number) => {
+		setDownloadingIds((prev) => new Set(prev).add(datasetId));
+		try {
+			await downloadDataset(datasetId);
+		} finally {
+			setDownloadingIds((prev) => {
+				const next = new Set(prev);
+				next.delete(datasetId);
+				return next;
+			});
+		}
 	};
 
 	return (
@@ -53,6 +86,8 @@ export default function LobbyScreen() {
 				}>
 				{lobby && lobby.length > 0 ? (
 					lobby.map((item: LobbyInfo) => {
+						const dataset = datasets[item.datasetId];
+						const isDownloading = downloadingIds.has(item.datasetId);
 						const isActive = item.id === activeGameId;
 						return (
 							<Pressable
@@ -62,7 +97,9 @@ export default function LobbyScreen() {
 									isActive && styles.gameItemActive,
 									pressed && { opacity: 0.7 },
 								]}
-								onPress={() => handleJoinGame(item.id)}>
+								onPress={() =>
+									dataset ? handleJoinGame(item.id) : handleDownloadDataset(item.datasetId)
+								}>
 								<View style={styles.gameItemHeader}>
 									<Text style={styles.gameTitle}>
 										Game {item.id} — {item.type}
@@ -74,7 +111,17 @@ export default function LobbyScreen() {
 									Players: {item.players.online}/{item.players.total} online
 								</Text>
 								<Text style={styles.gameDetail}>Game Time: {Math.floor(item.gameTime / 1000)}s</Text>
-								<Text style={styles.joinHint}>{isActive ? "Tap to return to game" : "Tap to join"}</Text>
+								<Text style={styles.joinHint}>
+									{isActive
+										? "Tap to return to game"
+										: dataset
+											? "Tap to join"
+											: isDownloading
+												? "Downloading dataset…"
+												: isMobileData
+													? "Download dataset (uses mobile data)"
+													: "Tap to download dataset"}
+								</Text>
 							</Pressable>
 						);
 					})

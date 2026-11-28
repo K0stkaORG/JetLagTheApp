@@ -9,6 +9,7 @@ const STORAGE_KEYS = {
 	GAME_DATA: "jetlag_game_data",
 	DATASETS: "jetlag_datasets",
 	ACTIVE_GAME_ID: "jetlag_active_game_id",
+	LAYER_VISIBILITY: "jetlag_layer_visibility",
 } as const;
 
 export const Storage = {
@@ -108,6 +109,25 @@ export const Storage = {
 		await AsyncStorage.setItem(STORAGE_KEYS.DATASETS, JSON.stringify(datasets));
 	},
 
+	/**
+	 * Map overlay layer visibility overrides per dataset:
+	 * { [datasetId]: { [layerId]: visible } } — layers without an entry use their default.
+	 */
+	async getLayerVisibility(): Promise<Record<string, Record<string, boolean>>> {
+		const raw = await AsyncStorage.getItem(STORAGE_KEYS.LAYER_VISIBILITY);
+		if (!raw) return {};
+		try {
+			const parsed = JSON.parse(raw);
+			return parsed && typeof parsed === "object" ? parsed : {};
+		} catch {
+			return {};
+		}
+	},
+
+	async setLayerVisibility(visibility: Record<string, Record<string, boolean>>): Promise<void> {
+		await AsyncStorage.setItem(STORAGE_KEYS.LAYER_VISIBILITY, JSON.stringify(visibility));
+	},
+
 	async clearAll(): Promise<void> {
 		await AsyncStorage.multiRemove([
 			STORAGE_KEYS.SERVER_URL,
@@ -118,6 +138,7 @@ export const Storage = {
 			STORAGE_KEYS.GAME_DATA,
 			STORAGE_KEYS.DATASETS,
 			STORAGE_KEYS.ACTIVE_GAME_ID,
+			STORAGE_KEYS.LAYER_VISIBILITY,
 		]);
 	},
 };

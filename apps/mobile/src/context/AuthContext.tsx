@@ -2,7 +2,17 @@ import { APIError, createAPIClient } from "@/lib/api";
 import { Storage } from "@/lib/storage";
 import type { GetDatasetResponse, LobbyListResponse, User } from "@jetlag/shared-types";
 import * as Network from "expo-network";
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+
+/** Connections treated as unlimited; datasets are only auto-downloaded on these. */
+const UNLIMITED_NETWORK_TYPES: Network.NetworkStateType[] = [
+	Network.NetworkStateType.WIFI,
+	Network.NetworkStateType.ETHERNET,
+];
+
+function isUnlimitedNetwork(type: Network.NetworkStateType | null | undefined): boolean {
+	return !!type && UNLIMITED_NETWORK_TYPES.includes(type);
+}
 
 type AuthState = {
 	isLoading: boolean;
@@ -13,6 +23,7 @@ type AuthState = {
 	activeGameId: number | null;
 	lobby: LobbyListResponse | null;
 	datasets: Record<number, GetDatasetResponse>;
+	networkType: Network.NetworkStateType | null;
 	error: string | null;
 };
 
@@ -24,6 +35,7 @@ type AuthContextType = AuthState & {
 	logout: () => Promise<void>;
 	refreshLobby: () => Promise<void>;
 	setActiveGame: (gameId: number) => Promise<void>;
+	downloadDataset: (datasetId: number) => Promise<boolean>;
 	clearError: () => void;
 };
 
@@ -41,6 +53,12 @@ async function loadDatasets(
 	} catch {
 		datasets = {};
 	}
+
+	// Only auto-download datasets over an unlimited connection (Wi-Fi/ethernet)
+	// to conserve the user's mobile data. On cellular we keep whatever was
+	// already downloaded and let the user explicitly tap download per game.
+	const networkState = await Network.getNetworkStateAsync();
+	if (!isUnlimitedNetwork(networkState.type ?? null)) return datasets;
 
 	const api = createAPIClient(serverUrl);
 	await Promise.all(
@@ -73,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		activeGameId: null,
 		lobby: null,
 		datasets: {},
+		networkType: null,
 		error: null,
 	});
 
@@ -81,6 +100,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const stateRef = useRef(state);
 	stateRef.current = state;
 	const refreshLobbyRef = useRef<() => Promise<void>>(async () => {});
+	// Last known connection type, used to detect transitions onto Wi-Fi.
+	const networkTypeRef = useRef<Network.NetworkStateType | null>(null);
 
 	// Initialize: check storage and revalidate token
 	useEffect(() => {
@@ -220,6 +241,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		}
 
 		init();
+	}, []);
+
+	const downloadDataset = useCallback(async (datasetId: number): Promise<boolean> => {
+		const { serverUrl, token } = stateRef.current;
+		if (!serverUrl || !token) return false;
+		try {
+			const api = createAPIClient(serverUrl);
+			const dataset = await api.getDataset(token, datasetId);
+			const datasets = { ...stateRef.current.datasets, [datasetId]: dataset };
+			setState((s) => ({ ...s, datasets }));
+			await Storage.setDatasets(datasets);
+			return true;
+		} catch {
+			return false;
+		}
 	}, []);
 
 	const setServerUrl = async (url: string): Promise<boolean> => {
@@ -366,17 +402,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 	refreshLobbyRef.current = refreshLobby;
 
-	// Listen for network changes. When we come back online in offline-reconnect mode, refresh the lobby.
+	// Track the connection type and react to network changes.
+	// - While offline we keep the last known state and wait for a reconnect.
+	// - When moving from a metered connection onto Wi-Fi we refresh the lobby so
+	//   datasets (which are skipped on cellular to save data) get auto-downloaded.
 	useEffect(() => {
+		let cancelled = false;
+
+		Network.getNetworkStateAsync()
+			.then((networkState) => {
+				if (cancelled) return;
+				networkTypeRef.current = networkState.type ?? null;
+				setState((s) => ({ ...s, networkType: networkTypeRef.current }));
+			})
+			.catch(() => {});
+
 		const subscription = Network.addNetworkStateListener((networkState) => {
+			if (cancelled) return;
+
+			const type = networkState.type ?? null;
+			const previousType = networkTypeRef.current;
+			networkTypeRef.current = type;
+			setState((s) => ({ ...s, networkType: type }));
+
 			const online = networkState.isConnected && networkState.isInternetReachable !== false;
 			if (!online) {
 				isOfflineRef.current = true;
-			} else if (isOfflineRef.current && stateRef.current.token && stateRef.current.serverUrl) {
+				return;
+			}
+
+			// Reconnected to the internet while in offline-reconnect mode: refresh the lobby.
+			if (isOfflineRef.current && stateRef.current.token && stateRef.current.serverUrl) {
+				refreshLobbyRef.current();
+				return;
+			}
+
+			// Switched from a metered connection (cellular/unknown) onto an unlimited one:
+			// auto-download any missing datasets.
+			const nowUnlimited = isUnlimitedNetwork(type);
+			const wasUnlimited = isUnlimitedNetwork(previousType);
+			if (
+				nowUnlimited &&
+				!wasUnlimited &&
+				stateRef.current.token &&
+				stateRef.current.serverUrl &&
+				(stateRef.current.lobby?.length ?? 0) > 0
+			) {
 				refreshLobbyRef.current();
 			}
 		});
-		return () => subscription.remove();
+
+		return () => {
+			cancelled = true;
+			subscription.remove();
+		};
 	}, []);
 
 	const clearError = () => {
@@ -387,6 +466,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		<AuthContext.Provider
 			value={{
 				...state,
+				downloadDataset,
 				setServerUrl,
 				clearServerUrl,
 				login,

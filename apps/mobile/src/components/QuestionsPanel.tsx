@@ -102,11 +102,16 @@ export function QuestionsPanel({ team, gamePhase, questions, questionLog, onSend
 									{expanded && (
 										<View style={styles.questionBody}>
 											<Text style={styles.questionDescription}>{question.description}</Text>
-											<Text style={styles.questionCost}>Cost: {formatCost(question.costCards)}</Text>
+											<Text style={styles.questionCost}>
+												Cost: {formatCost(question.costCards)}
+											</Text>
 											<Pressable
 												onPress={() => handleAsk(id)}
 												disabled={!canAsk || asked}
-												style={[styles.askButton, (!canAsk || asked) && styles.askButtonDisabled]}>
+												style={[
+													styles.askButton,
+													(!canAsk || asked) && styles.askButtonDisabled,
+												]}>
 												<Text style={styles.askButtonText}>
 													{asked ? "Asked ✓" : isConnected ? "Ask question" : "Offline"}
 												</Text>
@@ -121,7 +126,7 @@ export function QuestionsPanel({ team, gamePhase, questions, questionLog, onSend
 					<Text style={styles.emptyText}>No questions available for this dataset.</Text>
 				)
 			) : (
-				<Text style={styles.emptyText}>As a hider you answer the seekers' questions below.</Text>
+				<Text style={styles.emptyText}>As a hider you answer the seekers&apos; questions below.</Text>
 			)}
 
 			{/* Answer composer (hiders) */}

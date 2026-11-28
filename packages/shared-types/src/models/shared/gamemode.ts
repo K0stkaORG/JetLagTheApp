@@ -40,17 +40,13 @@ type GameStateSaveFormat<T extends GameType = GameType> = {
 	roundabout: RoundaboutGameStateSaveFormat;
 }[T];
 
-type ClientToServerEvents<T extends GameType = GameType> = BaseClientToServerEvents &
-	{
-		hideAndSeek: HideAndSeekClientToServerEvents;
-		roundabout: RoundaboutClientToServerEvents;
-	}[T];
+export type ClientToServerEvents = BaseClientToServerEvents &
+	HideAndSeekClientToServerEvents &
+	RoundaboutClientToServerEvents;
 
-type ServerToClientEvents<T extends GameType = GameType> = BaseServerToClientEvents &
-	{
-		hideAndSeek: HideAndSeekServerToClientEvents;
-		roundabout: RoundaboutServerToClientEvents;
-	}[T];
+export type ServerToClientEvents = BaseServerToClientEvents &
+	HideAndSeekServerToClientEvents &
+	RoundaboutServerToClientEvents;
 
 export type Gamemode<T extends GameType> = {
 	dataset: {
@@ -66,8 +62,8 @@ export type Gamemode<T extends GameType> = {
 	patch: TypedPatch<GameStateSaveFormat<T>>;
 
 	socket: {
-		clientToServer: ClientToServerEvents<T>;
-		serverToClient: ServerToClientEvents<T>;
+		clientToServer: ClientToServerEvents;
+		serverToClient: ServerToClientEvents;
 	};
 };
 
