@@ -3,7 +3,7 @@ import { useTheme } from "@/hooks/use-theme";
 import type { LobbyInfo } from "@jetlag/shared-types";
 import * as Network from "expo-network";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -29,13 +29,6 @@ export default function LobbyScreen() {
 	// Datasets auto-download on Wi-Fi/ethernet. On cellular we only keep cached
 	// datasets, so warn that a manual download will consume mobile data.
 	const isMobileData = networkType === Network.NetworkStateType.CELLULAR;
-
-	useEffect(() => {
-		// Refresh once on mount; refreshLobby's identity is not stable, so it is
-		// intentionally left out of the dependencies.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		refreshLobby();
-	}, []);
 
 	const handleRefresh = async () => {
 		setRefreshing(true);
@@ -68,7 +61,16 @@ export default function LobbyScreen() {
 				{user && <Text style={styles.welcome}>Welcome, {user.nickname}</Text>}
 			</View>
 
-			{error && <Text style={styles.error}>{error}</Text>}
+			{error && (
+				<View>
+					<Text style={styles.error}>{error}</Text>
+					<Button
+						title="Retry"
+						onPress={handleRefresh}
+						disabled={refreshing}
+					/>
+				</View>
+			)}
 
 			<ScrollView
 				style={styles.content}
@@ -106,6 +108,9 @@ export default function LobbyScreen() {
 									</Text>
 									{isActive && <Text style={styles.activeBadge}>Active</Text>}
 								</View>
+								<Text style={styles.gameDetail}>
+									Dataset: {dataset?.metadata?.name ?? item.datasetId}
+								</Text>
 								<Text style={styles.gameDetail}>Phase: {item.phase}</Text>
 								<Text style={styles.gameDetail}>
 									Players: {item.players.online}/{item.players.total} online
@@ -126,7 +131,13 @@ export default function LobbyScreen() {
 						);
 					})
 				) : (
-					<Text style={styles.emptyText}>No active games. Wait for an admin to add you to a game.</Text>
+					<Text style={styles.emptyText}>
+						{lobby
+							? "No active games. Wait for an admin to add you to a game."
+							: error
+								? ""
+								: "Loading games…"}
+					</Text>
 				)}
 			</ScrollView>
 

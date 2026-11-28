@@ -1,4 +1,11 @@
+import type { User } from "@jetlag/shared-types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+
+type SignIn = { serverUrl: string; token: string; user: User };
+const SIGN_IN_KEY = "jetlag_sign_in";
+let webSignIn: SignIn | null = null;
 
 const STORAGE_KEYS = {
 	SERVER_URL: "jetlag_server_url",
@@ -25,28 +32,59 @@ export const Storage = {
 		await AsyncStorage.removeItem(STORAGE_KEYS.SERVER_URL);
 	},
 
-	async getToken(): Promise<string | null> {
-		return AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+	async getSignIn(serverUrl: string): Promise<SignIn | null> {
+		let signIn = webSignIn;
+		if (Platform.OS !== "web") {
+			const saved = await SecureStore.getItemAsync(SIGN_IN_KEY);
+			try {
+				const value = saved ? (JSON.parse(saved) as Partial<SignIn> | null) : null;
+				if (
+					typeof value?.serverUrl === "string" &&
+					typeof value.token === "string" &&
+					value.token &&
+					typeof value.user?.id === "number" &&
+					typeof value.user.nickname === "string"
+				) {
+					signIn = { serverUrl: value.serverUrl, token: value.token, user: value.user };
+				}
+			} catch {
+				// An unreadable sign-in can be replaced by signing in again.
+			}
+		}
+
+		// Migrate the previous sign-in, then remove the plaintext credentials.
+		if (!signIn) {
+			const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+			const user = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_USER);
+			if (token && user) {
+				let legacyUser: User | null;
+				try {
+					legacyUser = JSON.parse(user) as User | null;
+				} catch {
+					legacyUser = null;
+				}
+				if (typeof legacyUser?.id === "number" && typeof legacyUser.nickname === "string") {
+					signIn = { serverUrl, token, user: legacyUser };
+					await this.setSignIn(signIn);
+				}
+			}
+		}
+		await AsyncStorage.multiRemove([STORAGE_KEYS.AUTH_TOKEN, STORAGE_KEYS.AUTH_USER]);
+		return signIn?.serverUrl === serverUrl ? signIn : null;
 	},
 
-	async setToken(token: string): Promise<void> {
-		await AsyncStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
+	async setSignIn(signIn: SignIn): Promise<void> {
+		if (Platform.OS === "web") {
+			webSignIn = signIn;
+		} else {
+			await SecureStore.setItemAsync(SIGN_IN_KEY, JSON.stringify(signIn));
+		}
 	},
 
-	async clearToken(): Promise<void> {
-		await AsyncStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-	},
-
-	async getUser(): Promise<string | null> {
-		return AsyncStorage.getItem(STORAGE_KEYS.AUTH_USER);
-	},
-
-	async setUser(user: Record<string, unknown>): Promise<void> {
-		await AsyncStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(user));
-	},
-
-	async clearUser(): Promise<void> {
-		await AsyncStorage.removeItem(STORAGE_KEYS.AUTH_USER);
+	async clearSignIn(): Promise<void> {
+		await AsyncStorage.multiRemove([STORAGE_KEYS.AUTH_TOKEN, STORAGE_KEYS.AUTH_USER]);
+		webSignIn = null;
+		if (Platform.OS !== "web") await SecureStore.deleteItemAsync(SIGN_IN_KEY);
 	},
 
 	async getIsInGame(): Promise<string | null> {
@@ -129,6 +167,7 @@ export const Storage = {
 	},
 
 	async clearAll(): Promise<void> {
+		await this.clearSignIn();
 		await AsyncStorage.multiRemove([
 			STORAGE_KEYS.SERVER_URL,
 			STORAGE_KEYS.AUTH_TOKEN,

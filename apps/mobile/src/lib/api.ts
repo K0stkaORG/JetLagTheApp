@@ -8,6 +8,13 @@ export class APIError extends Error {
 		super(message);
 		this.name = "APIError";
 	}
+	get rejectsSignIn(): boolean {
+		// Older servers encode a rejected bearer token as a 400 with this message.
+		return (
+			this.status === 401 ||
+			(this.status === 400 && this.message === "You are not authorized to perform this action.")
+		);
+	}
 }
 
 class APIClient {
@@ -21,25 +28,38 @@ class APIClient {
 		if (options.body && !headers.has("Content-Type")) {
 			headers.set("Content-Type", "application/json");
 		}
-		const response = await fetch(url, {
-			...options,
-			headers,
-		});
-
-		const data = (await response.json().catch(() => null)) as { message?: string; status?: string } | null;
-
-		if (!response.ok) {
-			throw new APIError(response.status, data?.message || `HTTP ${response.status}`);
+		const controller = new AbortController();
+		const timeout = setTimeout(() => controller.abort(), 15000);
+		try {
+			const response = await fetch(url, {
+				...options,
+				headers,
+				signal: controller.signal,
+			});
+			const data = (await response.json().catch(() => null)) as { message?: string } | null;
+			if (!response.ok) {
+				throw new APIError(response.status, data?.message || `HTTP ${response.status}`);
+			}
+			return data;
+		} finally {
+			clearTimeout(timeout);
 		}
-
-		return data;
 	}
 
 	async login(nickname: string, password: string): Promise<LoginResponse> {
-		return this.fetch("/api/auth/login", {
+		const result = (await this.fetch("/api/auth/login", {
 			method: "POST",
 			body: JSON.stringify({ nickname, password }),
-		}) as Promise<LoginResponse>;
+		})) as LoginResponse | null;
+		if (
+			typeof result?.token !== "string" ||
+			!result.token ||
+			typeof result.user?.id !== "number" ||
+			typeof result.user.nickname !== "string"
+		) {
+			throw new Error("Invalid sign-in response");
+		}
+		return result;
 	}
 
 	async register(nickname: string, password: string): Promise<void> {
@@ -50,17 +70,21 @@ class APIClient {
 	}
 
 	async revalidate(token: string): Promise<RevalidateResponse> {
-		return this.fetch("/api/auth/revalidate", {
+		const result = (await this.fetch("/api/auth/revalidate", {
 			method: "GET",
 			headers: { Authorization: `Bearer ${token}` },
-		}) as Promise<RevalidateResponse>;
+		})) as RevalidateResponse | null;
+		if (typeof result?.token !== "string" || !result.token) throw new Error("Invalid revalidation response");
+		return result;
 	}
 
 	async getLobby(token: string): Promise<LobbyListResponse> {
-		return this.fetch("/api/lobby", {
+		const lobby = await this.fetch("/api/lobby", {
 			method: "GET",
 			headers: { Authorization: `Bearer ${token}` },
-		}) as Promise<LobbyListResponse>;
+		});
+		if (!Array.isArray(lobby)) throw new Error("Invalid lobby response");
+		return lobby as LobbyListResponse;
 	}
 
 	async getDataset(token: string, datasetId: number): Promise<GetDatasetResponse> {
@@ -73,7 +97,7 @@ class APIClient {
 
 	async healthCheck(): Promise<{ isJetlagServer: true }> {
 		const response = (await this.fetch("/api/isJetlagServer")) as { isJetlagServer?: boolean };
-		if (response.isJetlagServer !== true) throw new APIError(400, "This is not a JetLag server");
+		if (response?.isJetlagServer !== true) throw new APIError(400, "This is not a JetLag server");
 		return response as { isJetlagServer: true };
 	}
 }

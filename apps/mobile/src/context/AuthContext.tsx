@@ -30,8 +30,8 @@ type AuthState = {
 type AuthContextType = AuthState & {
 	setServerUrl: (url: string) => Promise<boolean>;
 	clearServerUrl: () => Promise<void>;
-	login: (nickname: string, password: string) => Promise<{ isInGame: boolean }>;
-	register: (nickname: string, password: string) => Promise<{ isInGame: boolean }>;
+	login: (nickname: string, password: string) => Promise<void>;
+	register: (nickname: string, password: string) => Promise<void>;
 	logout: () => Promise<void>;
 	refreshLobby: () => Promise<void>;
 	setActiveGame: (gameId: number) => Promise<void>;
@@ -46,17 +46,7 @@ async function loadDatasets(
 	token: string,
 	lobby: LobbyListResponse,
 ): Promise<Record<number, GetDatasetResponse>> {
-	const saved = await Storage.getDatasets();
-	let datasets: Record<number, GetDatasetResponse> = {};
-	try {
-		datasets = saved ? JSON.parse(saved) : {};
-	} catch {
-		datasets = {};
-	}
-
-	// Only auto-download datasets over an unlimited connection (Wi-Fi/ethernet)
-	// to conserve the user's mobile data. On cellular we keep whatever was
-	// already downloaded and let the user explicitly tap download per game.
+	const datasets: Record<number, GetDatasetResponse> = {};
 	const networkState = await Network.getNetworkStateAsync();
 	if (!isUnlimitedNetwork(networkState.type ?? null)) return datasets;
 
@@ -70,15 +60,7 @@ async function loadDatasets(
 			}
 		}),
 	);
-	await Storage.setDatasets(datasets);
 	return datasets;
-}
-
-/** Pick which game to connect to: keep the preferred one if still in the lobby, else the first. */
-function resolveActiveGameId(lobby: LobbyListResponse | null, preferred: number | null): number | null {
-	if (!lobby || lobby.length === 0) return null;
-	if (preferred != null && lobby.some((game) => game.id === preferred)) return preferred;
-	return lobby[0].id;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -103,187 +85,127 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	// Last known connection type, used to detect transitions onto Wi-Fi.
 	const networkTypeRef = useRef<Network.NetworkStateType | null>(null);
 
-	// Initialize: check storage and revalidate token
+	const needsRevalidation = useRef(false);
+	const sessionVersion = useRef(0);
+	const refreshInProgress = useRef<number | null>(null);
+	const sessionEnding = useRef(false);
+	const pendingStorageWrite = useRef<Promise<void>>(Promise.resolve());
+
+	const writeForSession = useCallback((version: number, write: () => Promise<void>) => {
+		const pending = pendingStorageWrite.current.then(async () => {
+			if (version === sessionVersion.current) await write();
+		});
+		pendingStorageWrite.current = pending.catch(() => {});
+		return pending;
+	}, []);
+
 	useEffect(() => {
 		async function init() {
 			try {
 				const serverUrl = await Storage.getServerUrl();
-				if (!serverUrl) {
-					setState((s) => ({ ...s, isLoading: false, serverUrl: null }));
-					return;
+				const signIn = serverUrl ? await Storage.getSignIn(serverUrl) : null;
+				const savedGameId = signIn ? Number(await Storage.getActiveGameId()) : 0;
+				const activeGameId = savedGameId > 0 ? savedGameId : null;
+				const savedLobby = activeGameId ? await Storage.getLobby() : null;
+				const savedDatasets = activeGameId ? await Storage.getDatasets() : null;
+				let lobby: LobbyListResponse | null = null;
+				let datasets: Record<number, GetDatasetResponse> = {};
+				try {
+					lobby = savedLobby ? (JSON.parse(savedLobby) as LobbyListResponse) : null;
+					datasets = savedDatasets ? JSON.parse(savedDatasets) : {};
+				} catch {
+					// An unreadable cache can be replaced by a fresh lobby response.
 				}
-
-				const token = await Storage.getToken();
-				if (!token) {
-					setState((s) => ({ ...s, isLoading: false, serverUrl, token: null }));
-					return;
-				}
-
-				const userJson = await Storage.getUser();
-				const user = userJson ? (JSON.parse(userJson) as User) : null;
-
-				// Try to revalidate token
-				const api = createAPIClient(serverUrl);
-				const { token: newToken } = await api.revalidate(token);
-				await Storage.setToken(newToken);
-
-				// Check lobby
-				const lobby = await api.getLobby(newToken);
-				const datasets = await loadDatasets(serverUrl, newToken, lobby);
-				const isInGame = lobby.length > 0;
-
-				const savedActiveGameId = await Storage.getActiveGameId();
-				const activeGameId = resolveActiveGameId(
-					lobby,
-					savedActiveGameId != null ? Number(savedActiveGameId) : null,
-				);
-
-				await Storage.setIsInGame(isInGame);
-				await Storage.setLobby(lobby);
-				await Storage.setActiveGameId(activeGameId);
-
-				if (!isInGame) {
-					await Storage.clearGameData();
-				}
-
-				isOfflineRef.current = false;
+				needsRevalidation.current = signIn !== null;
 				setState((s) => ({
 					...s,
 					isLoading: false,
 					serverUrl,
-					token: newToken,
-					user,
-					isInGame,
-					activeGameId,
+					token: signIn?.token ?? null,
+					user: signIn?.user ?? null,
 					lobby,
 					datasets,
-					error: null,
+					activeGameId,
+					isInGame: false,
 				}));
-			} catch (error) {
-				const savedIsInGame = await Storage.getIsInGame();
-				const wasInGame = savedIsInGame === "true";
-
-				if (!(error instanceof APIError) && wasInGame) {
-					// Network error but user was connected to a game:
-					// Load up the last known state and wait in background for reconnect
-					isOfflineRef.current = true;
-					const savedServerUrl = await Storage.getServerUrl();
-					const savedToken = await Storage.getToken();
-					const savedUserJson = await Storage.getUser();
-					const savedUser = savedUserJson ? (JSON.parse(savedUserJson) as User) : null;
-					const savedLobbyJson = await Storage.getLobby();
-					const savedLobby = savedLobbyJson ? (JSON.parse(savedLobbyJson) as LobbyListResponse) : null;
-					const savedDatasetsJson = await Storage.getDatasets();
-					const savedDatasets = savedDatasetsJson ? JSON.parse(savedDatasetsJson) : {};
-					const savedActiveGameId = await Storage.getActiveGameId();
-
-					setState((s) => ({
-						...s,
-						isLoading: false,
-						serverUrl: savedServerUrl,
-						token: savedToken,
-						user: savedUser,
-						isInGame: true,
-						activeGameId: resolveActiveGameId(
-							savedLobby,
-							savedActiveGameId != null ? Number(savedActiveGameId) : null,
-						),
-						lobby: savedLobby,
-						datasets: savedDatasets,
-						error: "Connection lost. Waiting to reconnect...",
-					}));
-				} else if (error instanceof APIError && wasInGame) {
-					// API error when connected to a game: disconnect user and try lobby
-					isOfflineRef.current = false;
-					await Storage.clearToken();
-					await Storage.clearUser();
-					await Storage.clearIsInGame();
-					await Storage.clearLobby();
-					await Storage.clearGameData();
-					await Storage.clearActiveGameId();
-					const savedServerUrl = await Storage.getServerUrl();
-
-					setState((s) => ({
-						...s,
-						isLoading: false,
-						serverUrl: savedServerUrl,
-						token: null,
-						user: null,
-						isInGame: false,
-						activeGameId: null,
-						lobby: null,
-						error: error.message,
-					}));
-				} else {
-					// Existing flow
-					isOfflineRef.current = false;
-					await Storage.clearToken();
-					await Storage.clearUser();
-					await Storage.clearIsInGame();
-					await Storage.clearLobby();
-					await Storage.clearGameData();
-					await Storage.clearActiveGameId();
-					const savedServerUrl = await Storage.getServerUrl();
-
-					setState((s) => ({
-						...s,
-						isLoading: false,
-						serverUrl: savedServerUrl,
-						token: null,
-						user: null,
-						isInGame: false,
-						activeGameId: null,
-						lobby: null,
-						error: error instanceof APIError ? error.message : "Failed to connect to server",
-					}));
-				}
+			} catch {
+				setState((s) => ({ ...s, isLoading: false, error: "Could not read your saved sign-in." }));
 			}
 		}
 
-		init();
+		void init();
 	}, []);
 
-	const downloadDataset = useCallback(async (datasetId: number): Promise<boolean> => {
-		const { serverUrl, token } = stateRef.current;
-		if (!serverUrl || !token) return false;
-		try {
-			const api = createAPIClient(serverUrl);
-			const dataset = await api.getDataset(token, datasetId);
-			const datasets = { ...stateRef.current.datasets, [datasetId]: dataset };
-			setState((s) => ({ ...s, datasets }));
-			await Storage.setDatasets(datasets);
-			return true;
-		} catch {
-			return false;
-		}
-	}, []);
+	const downloadDataset = useCallback(
+		async (datasetId: number): Promise<boolean> => {
+			const { serverUrl, token } = stateRef.current;
+			const version = sessionVersion.current;
+			if (!serverUrl || !token || sessionEnding.current) return false;
+			try {
+				const api = createAPIClient(serverUrl);
+				const dataset = await api.getDataset(token, datasetId);
+				if (version !== sessionVersion.current) return false;
+				await writeForSession(version, async () => {
+					const saved = await Storage.getDatasets();
+					const datasets = { ...(saved ? JSON.parse(saved) : {}), [datasetId]: dataset };
+					await Storage.setDatasets(datasets);
+					if (version === sessionVersion.current) setState((s) => ({ ...s, datasets }));
+				});
+				return true;
+			} catch {
+				return false;
+			}
+		},
+		[writeForSession],
+	);
 
 	const setServerUrl = async (url: string): Promise<boolean> => {
+		const address = url.trim();
+		let normalizedUrl: string;
 		try {
-			let normalizedUrl = url.trim();
-			if (!normalizedUrl.startsWith("http://") && !normalizedUrl.startsWith("https://")) {
-				normalizedUrl = "https://" + normalizedUrl;
+			const parsed = new URL(address.includes("://") ? address : `https://${address}`);
+			if (
+				!["http:", "https:"].includes(parsed.protocol) ||
+				!parsed.hostname ||
+				parsed.username ||
+				parsed.password ||
+				parsed.search ||
+				parsed.hash
+			) {
+				throw new Error("Invalid server URL");
 			}
-			normalizedUrl = normalizedUrl.replace(/\/$/, "");
+			normalizedUrl = parsed.href.replace(/\/+$/, "");
+		} catch {
+			setState((s) => ({ ...s, error: "Enter a valid server URL, such as https://your-server.com." }));
+			return false;
+		}
 
-			const api = createAPIClient(normalizedUrl);
-			await api.healthCheck();
+		try {
+			await createAPIClient(normalizedUrl).healthCheck();
+			if (stateRef.current.serverUrl !== normalizedUrl) await clearServerUrl();
 			await Storage.setServerUrl(normalizedUrl);
-			isOfflineRef.current = false;
 			setState((s) => ({ ...s, serverUrl: normalizedUrl, error: null }));
 			return true;
-		} catch (error) {
+		} catch {
 			setState((s) => ({
 				...s,
-				error: error instanceof APIError ? error.message : "Server is not reachable",
+				error: "Could not verify the Jet Lag server. Check the address and connection, then try again.",
 			}));
 			return false;
 		}
 	};
 
 	const clearServerUrl = async () => {
+		const version = ++sessionVersion.current;
+		sessionEnding.current = true;
+		needsRevalidation.current = false;
 		isOfflineRef.current = false;
-		await Storage.clearAll();
+		await writeForSession(version, () => Storage.clearAll()).catch((error) => {
+			sessionEnding.current = false;
+			throw error;
+		});
+		stateRef.current = { ...stateRef.current, serverUrl: null, token: null, user: null };
+		sessionEnding.current = false;
 		setState((s) => ({
 			...s,
 			serverUrl: null,
@@ -297,59 +219,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		}));
 	};
 
-	const login = async (nickname: string, password: string): Promise<{ isInGame: boolean }> => {
-		if (!state.serverUrl) throw new Error("No server URL configured");
+	const login = async (nickname: string, password: string): Promise<void> => {
+		const { serverUrl } = state;
+		if (!serverUrl) throw new Error("No server URL configured");
 
-		const api = createAPIClient(state.serverUrl);
-		const response = await api.login(nickname, password);
-		await Storage.setToken(response.token);
-		await Storage.setUser(response.user);
-
-		let lobby: LobbyListResponse = [];
+		const version = sessionVersion.current;
 		try {
-			lobby = await api.getLobby(response.token);
-		} catch {
-			// If lobby fetch fails, default to empty lobby
+			const { token, user } = await createAPIClient(serverUrl).login(nickname, password);
+			if (version !== sessionVersion.current) return;
+			await writeForSession(version, () => Storage.setSignIn({ serverUrl, token, user }));
+			if (version === sessionVersion.current) {
+				needsRevalidation.current = false;
+				isOfflineRef.current = false;
+				setState((s) => ({ ...s, token, user, error: null }));
+			}
+		} catch (error) {
+			if (version === sessionVersion.current) {
+				setState((s) => ({
+					...s,
+					error:
+						error instanceof APIError
+							? error.message
+							: "Sign-in failed. Check your connection and try again.",
+				}));
+			}
 		}
-		const datasets = await loadDatasets(state.serverUrl, response.token, lobby);
-		const isInGame = lobby.length > 0;
-		const activeGameId = resolveActiveGameId(lobby, null);
-
-		await Storage.setIsInGame(isInGame);
-		await Storage.setLobby(lobby);
-		await Storage.setActiveGameId(activeGameId);
-
-		isOfflineRef.current = false;
-		setState((s) => ({
-			...s,
-			token: response.token,
-			user: response.user,
-			isInGame,
-			activeGameId,
-			lobby,
-			datasets,
-			error: null,
-		}));
-
-		return { isInGame };
 	};
 
-	const register = async (nickname: string, password: string): Promise<{ isInGame: boolean }> => {
+	const register = async (nickname: string, password: string): Promise<void> => {
 		if (!state.serverUrl) throw new Error("No server URL configured");
 
-		const api = createAPIClient(state.serverUrl);
-		await api.register(nickname, password);
-		return login(nickname, password);
+		const version = sessionVersion.current;
+		try {
+			await createAPIClient(state.serverUrl).register(nickname, password);
+			if (version === sessionVersion.current) return login(nickname, password);
+		} catch (error) {
+			if (version === sessionVersion.current) {
+				setState((s) => ({
+					...s,
+					error:
+						error instanceof APIError
+							? error.message
+							: "Registration failed. Check your connection and try again.",
+				}));
+			}
+		}
 	};
 
 	const logout = async () => {
 		isOfflineRef.current = false;
-		await Storage.clearToken();
-		await Storage.clearUser();
-		await Storage.clearIsInGame();
-		await Storage.clearLobby();
-		await Storage.clearGameData();
-		await Storage.clearActiveGameId();
+		const version = ++sessionVersion.current;
+		sessionEnding.current = true;
+		needsRevalidation.current = false;
+		try {
+			await writeForSession(version, async () => {
+				await Storage.clearSignIn();
+				await Storage.clearIsInGame();
+				await Storage.clearLobby();
+				await Storage.clearGameData();
+				await Storage.clearActiveGameId();
+			});
+		} finally {
+			stateRef.current = { ...stateRef.current, token: null, user: null };
+			sessionEnding.current = false;
+		}
 		setState((s) => ({
 			...s,
 			token: null,
@@ -362,45 +295,82 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	};
 
 	const setActiveGame = async (gameId: number) => {
-		if (stateRef.current.activeGameId === gameId) return;
-		await Storage.setActiveGameId(gameId);
-		// The saved game snapshot belongs to the previously active game
-		await Storage.clearGameData();
-		setState((s) => ({ ...s, activeGameId: gameId }));
+		if (!stateRef.current.token || sessionEnding.current) return;
+		const version = sessionVersion.current;
+		await writeForSession(version, async () => {
+			if (stateRef.current.activeGameId !== gameId) await Storage.clearGameData();
+			await Storage.setActiveGameId(gameId);
+			await Storage.setIsInGame(true);
+			if (version === sessionVersion.current) {
+				setState((s) => ({ ...s, activeGameId: gameId, isInGame: true }));
+			}
+		});
 	};
 
 	const refreshLobby = async () => {
-		if (!state.token || !state.serverUrl) return;
+		const { serverUrl, user, token } = stateRef.current;
+		const version = sessionVersion.current;
+		if (!token || !serverUrl || !user || sessionEnding.current || refreshInProgress.current === version) return;
+		refreshInProgress.current = version;
+		const api = createAPIClient(serverUrl);
+		let lobbyToken = token;
 		try {
-			const api = createAPIClient(state.serverUrl);
-			const lobby = await api.getLobby(state.token);
-			const datasets = await loadDatasets(state.serverUrl, state.token, lobby);
-			const isInGame = lobby.length > 0;
-			const activeGameId = resolveActiveGameId(lobby, stateRef.current.activeGameId);
-			await Storage.setIsInGame(isInGame);
-			await Storage.setLobby(lobby);
-			await Storage.setActiveGameId(activeGameId);
-			if (!isInGame) {
-				await Storage.clearGameData();
+			if (needsRevalidation.current) {
+				const response = await api.revalidate(token);
+				if (version !== sessionVersion.current) return;
+				lobbyToken = response.token;
+				await writeForSession(version, () => Storage.setSignIn({ serverUrl, token: lobbyToken, user }));
+				if (version !== sessionVersion.current) return;
+				needsRevalidation.current = false;
+				setState((s) => ({ ...s, token: lobbyToken }));
 			}
+
+			const lobby = await api.getLobby(lobbyToken);
+			if (version !== sessionVersion.current) return;
+			await writeForSession(version, () => Storage.setLobby(lobby));
+			if (version !== sessionVersion.current) return;
 			isOfflineRef.current = false;
 			setState((s) => ({
 				...s,
 				lobby,
-				datasets,
-				isInGame,
-				activeGameId,
+				isInGame: s.isInGame || lobby.some((game) => game.id === s.activeGameId),
 				error: null,
 			}));
+
+			const datasets = await loadDatasets(serverUrl, lobbyToken, lobby).catch(() => null);
+			if (datasets && version === sessionVersion.current) {
+				await writeForSession(version, async () => {
+					const saved = await Storage.getDatasets();
+					const updated = { ...(saved ? JSON.parse(saved) : {}), ...datasets };
+					await Storage.setDatasets(updated);
+					if (version === sessionVersion.current) setState((s) => ({ ...s, datasets: updated }));
+				});
+			}
 		} catch (error) {
+			if (version !== sessionVersion.current) return;
+			if (error instanceof APIError && error.rejectsSignIn) {
+				await logout();
+				setState((s) => ({ ...s, error: "Your sign-in has expired. Sign in again to continue." }));
+				return;
+			}
+			isOfflineRef.current = true;
 			setState((s) => ({
 				...s,
-				error: error instanceof APIError ? error.message : "Failed to refresh lobby",
+				error: needsRevalidation.current
+					? "Could not restore your sign-in. Try again."
+					: "Could not load the lobby. Try again.",
 			}));
+		} finally {
+			if (refreshInProgress.current === version) refreshInProgress.current = null;
 		}
 	};
 
 	refreshLobbyRef.current = refreshLobby;
+
+	const hasSignIn = Boolean(state.token);
+	useEffect(() => {
+		if (hasSignIn) void refreshLobbyRef.current();
+	}, [hasSignIn]);
 
 	// Track the connection type and react to network changes.
 	// - While offline we keep the last known state and wait for a reconnect.
