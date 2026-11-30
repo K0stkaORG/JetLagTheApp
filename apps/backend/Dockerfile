@@ -6,8 +6,8 @@ ENV PATH=$PNPM_HOME:$PATH
 
 RUN npm install --global corepack@0.36.0 && corepack enable
 
-# ── deps: install all workspace dependencies ──────────────────────────────────
-# This layer only rebuilds when package.json files or the lockfile change.
+# ── deps: install server and admin dependencies ───────────────────────────────
+# This layer only rebuilds when dependency inputs change.
 FROM base AS deps
 WORKDIR /app
 
@@ -15,8 +15,10 @@ COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY apps/backend/package.json apps/backend/package.json
 COPY packages/shared-types/package.json packages/shared-types/package.json
 COPY apps/admin-panel/package.json apps/admin-panel/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/mobile/patches apps/mobile/patches
 
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --filter backend... --filter admin-panel...
 
 # ── shared-types build ────────────────────────────────────────────────────────
 # This layer only rebuilds when packages/shared-types source changes.
@@ -47,6 +49,8 @@ COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY apps/backend/package.json apps/backend/package.json
 COPY packages/shared-types/package.json packages/shared-types/package.json
 COPY apps/admin-panel/package.json apps/admin-panel/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/mobile/patches apps/mobile/patches
 
 RUN pnpm install --frozen-lockfile --prod --filter backend...
 
