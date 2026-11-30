@@ -19,7 +19,7 @@ export function serverAddress(input: string) {
 		}
 		return url.href.replace(/\/+$/, "");
 	} catch {
-		throw new Error("Enter a server address such as https://jetlag.example.com.");
+		throw new Error("Enter a server address such as jetlag.example.com.");
 	}
 }
 
