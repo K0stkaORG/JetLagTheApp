@@ -22,16 +22,20 @@ export type OfflineMapInfo = {
 	version?: number;
 };
 
-export function planOfflineMap(dataset: GetDatasetResponse): MapPlan | null {
+export function datasetGameArea(dataset: GetDatasetResponse): Polygon | null {
 	const data = dataset.data;
 	if (!data || typeof data !== "object" || !("gameArea" in data)) return null;
-	const result = StrictPolygon.safeParse(data.gameArea?.polygon);
-	if (!result.success || result.data.coordinates.length === 0) return null;
+	return StrictPolygon.safeParse(data.gameArea?.polygon).data ?? null;
+}
+
+export function planOfflineMap(dataset: GetDatasetResponse): MapPlan | null {
+	const area = datasetGameArea(dataset);
+	if (!area) return null;
 	let west = 180,
 		east = -180,
 		south = MERCATOR_LIMIT,
 		north = -MERCATOR_LIMIT;
-	for (const ring of result.data.coordinates) {
+	for (const ring of area.coordinates) {
 		for (const [lon, lat] of ring) {
 			if (Math.abs(lon) > 180 || Math.abs(lat) >= MERCATOR_LIMIT) return null;
 			west = Math.min(west, lon);
@@ -53,7 +57,7 @@ export function planOfflineMap(dataset: GetDatasetResponse): MapPlan | null {
 	for (let maxZoom = 15; maxZoom >= minZoom; maxZoom--) {
 		let tiles = 0;
 		for (let zoom = minZoom; zoom <= maxZoom; zoom++) tiles += countTiles(bounds, zoom);
-		if (tiles <= 1500) return { area: result.data, bounds, minZoom, maxZoom };
+		if (tiles <= 1500) return { area, bounds, minZoom, maxZoom };
 	}
 	return null;
 }

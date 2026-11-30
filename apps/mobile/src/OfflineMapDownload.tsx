@@ -1,10 +1,11 @@
-import type { GetDatasetResponse } from "@jetlag/shared-types";
+import type { GetDatasetResponse, Polygon } from "@jetlag/shared-types";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Action, colors, fonts } from "./Design";
 import GameMap from "./GameMap";
 import {
 	MAP_MARGIN_METERS,
+	datasetGameArea,
 	planOfflineMap,
 	type DatasetMapScope,
 	type MapPlan,
@@ -19,11 +20,13 @@ export default function OfflineMapDownload({
 	datasetId,
 	token,
 	onPlan,
+	onArea,
 	preview = false,
 	loadArea = false,
 	renderPreview,
 }: DatasetMapScope & {
 	token: string;
+	onArea?: (area: Polygon | null) => void;
 	onPlan?: (plan: MapPlan | null) => void;
 	preview?: boolean;
 	loadArea?: boolean;
@@ -63,6 +66,11 @@ export default function OfflineMapDownload({
 	useEffect(() => {
 		onPlan?.(plan);
 	}, [onPlan, plan]);
+
+	useEffect(() => {
+		if (!onArea) return;
+		onArea(dataset ? datasetGameArea(dataset) : (plan?.area ?? null));
+	}, [dataset, onArea, plan]);
 
 	useEffect(() => {
 		if (!shouldLoad) return;

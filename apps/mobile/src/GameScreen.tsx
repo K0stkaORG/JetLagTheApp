@@ -1,7 +1,7 @@
-import type { LobbyListResponse } from "@jetlag/shared-types";
+import { StrictMultiPolygon, type LobbyListResponse, type Polygon } from "@jetlag/shared-types";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Action, Badge, colors, fonts, gameClock, logo } from "./Design";
@@ -42,6 +42,11 @@ export default function GameScreen({
 	});
 	const session = useRef<ReturnType<typeof openGameSession> | null>(null);
 	const [mapPlan, setMapPlan] = useState<MapPlan | null>(null);
+	const [gameArea, setGameArea] = useState<Polygon | null>(null);
+	const [bottomOverlay, setBottomOverlay] = useState(0);
+	const [cameraMessage, setCameraMessage] = useState("");
+	const possibleGeometry = snapshot?.game.type === "hideAndSeek" ? snapshot.state.allPossibleHidingSpots : null;
+	const possibleArea = useMemo(() => StrictMultiPolygon.safeParse(possibleGeometry).data, [possibleGeometry]);
 	const [detailsOpen, setDetailsOpen] = useState(false);
 	const [sharing, setSharing] = useState(false);
 	const [locationMessage, setLocationMessage] = useState("");
@@ -134,11 +139,15 @@ export default function GameScreen({
 
 	return (
 		<View style={styles.screen}>
-			{(snapshot || mapPlan) && (
+			{(snapshot || mapPlan || gameArea) && (
 				<GameMap
 					key={mapPlan?.bounds.join(",")}
 					players={snapshot?.players ?? []}
 					plan={mapPlan}
+					gameArea={gameArea ?? mapPlan?.area}
+					possibleArea={possibleArea}
+					bottomOverlay={bottomOverlay}
+					onCameraMessage={setCameraMessage}
 					mode="full"
 				/>
 			)}
@@ -182,7 +191,9 @@ export default function GameScreen({
 						</View>
 					)}
 				</View>
-				<View style={styles.bottom}>
+				<View
+					style={styles.bottom}
+					onLayout={({ nativeEvent }) => setBottomOverlay(nativeEvent.layout.height + 12)}>
 					{!live && snapshot && (
 						<Text
 							accessibilityLiveRegion="polite"
@@ -248,6 +259,7 @@ export default function GameScreen({
 									token={token}
 									datasetId={game.datasetId}
 									onPlan={setMapPlan}
+									onArea={setGameArea}
 									preview={!snapshot}
 									loadArea
 								/>
@@ -265,6 +277,13 @@ export default function GameScreen({
 						title={detailsOpen ? "Hide game details" : "Game details"}
 						onPress={() => setDetailsOpen(!detailsOpen)}
 					/>
+					{cameraMessage ? (
+						<Text
+							accessibilityLiveRegion="polite"
+							style={styles.notice}>
+							{cameraMessage}
+						</Text>
+					) : null}
 					{locationMessage ? <Text style={styles.notice}>{locationMessage}</Text> : null}
 				</View>
 			</SafeAreaView>
