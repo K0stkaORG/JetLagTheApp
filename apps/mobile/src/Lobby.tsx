@@ -16,6 +16,7 @@ import GameMap from "./GameMap";
 import OfflineMapDownload from "./OfflineMapDownload";
 import OfflineMapsList from "./OfflineMapsList";
 import { lobbyClock } from "./lobby-clock";
+import { offlineMapsSupported } from "./offline-maps";
 
 export type LobbySelection = { id: number };
 export type LobbySample = {
@@ -81,6 +82,7 @@ export default function Lobby({
 	const pending = useRef<LobbySelection | null>(null);
 	const [foregroundRefresh, setForegroundRefresh] = useState(0);
 	const handledForeground = useRef(0);
+	const [showSavedMaps, setShowSavedMaps] = useState(false);
 	const [mapRevision, setMapRevision] = useState(0);
 	const active = Math.max(0, games?.findIndex(({ id }) => id === selection?.id) ?? 0);
 	const activeId = games?.[active]?.id;
@@ -214,6 +216,9 @@ export default function Lobby({
 															highlighted={highlight?.id === game.id}
 														/>
 													</View>
+													{offlineAction && (
+														<View style={styles.offlineAction}>{offlineAction}</View>
+													)}
 												</View>
 												<View>
 													<Text
@@ -234,7 +239,6 @@ export default function Lobby({
 													</Text>
 												</View>
 												<View style={styles.cardActions}>
-													{offlineAction}
 													<Action
 														title="Join"
 														accessibilityLabel={`Join game ${game.id}`}
@@ -301,6 +305,16 @@ export default function Lobby({
 					style={styles.refresh}
 					onPress={() => onRefresh()}
 				/>
+				{offlineMapsSupported && (
+					<>
+						<View style={styles.divider} />
+						<Action
+							title="Saved maps"
+							variant="back"
+							onPress={() => setShowSavedMaps(true)}
+						/>
+					</>
+				)}
 				<View style={styles.divider} />
 				<Action
 					title="Sign out"
@@ -311,11 +325,14 @@ export default function Lobby({
 					onPress={onSignOut}
 				/>
 			</View>
-			<OfflineMapsList
-				server={server}
-				nickname={nickname}
-				onRemoved={() => setMapRevision((value) => value + 1)}
-			/>
+			{showSavedMaps && (
+				<OfflineMapsList
+					server={server}
+					nickname={nickname}
+					onRemoved={() => setMapRevision((value) => value + 1)}
+					onClose={() => setShowSavedMaps(false)}
+				/>
+			)}
 		</View>
 	);
 }
@@ -331,6 +348,7 @@ const styles = StyleSheet.create({
 	bold: { fontFamily: fonts.bold },
 	card: { backgroundColor: "white", borderRadius: 20, padding: 10 },
 	preview: { height: 320, borderRadius: 14, overflow: "hidden", backgroundColor: "#e9e6dd" },
+	offlineAction: { position: "absolute", bottom: 28, right: 9 },
 	badges: { position: "absolute", top: 9, right: 9, flexDirection: "row", gap: 4 },
 	freshClock: { backgroundColor: colors.purple, borderRadius: 20, padding: 2, margin: -2 },
 	underline: { width: 61.502, height: 3, marginTop: -5 },

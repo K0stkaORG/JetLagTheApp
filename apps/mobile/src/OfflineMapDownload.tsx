@@ -1,11 +1,12 @@
 import type { GetDatasetResponse, Polygon } from "@jetlag/shared-types";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Action, colors, fonts } from "./Design";
 import GameMap from "./GameMap";
 import {
 	MAP_MARGIN_METERS,
 	datasetGameArea,
+	offlineMapStatus,
 	planOfflineMap,
 	type DatasetMapScope,
 	type MapPlan,
@@ -21,7 +22,7 @@ export default function OfflineMapDownload({
 	token,
 	onPlan,
 	onArea,
-	preview = false,
+	onStatus,
 	loadArea = false,
 	open,
 	renderPreview,
@@ -29,7 +30,7 @@ export default function OfflineMapDownload({
 	token: string;
 	onArea?: (area: Polygon | null) => void;
 	onPlan?: (plan: MapPlan | null) => void;
-	preview?: boolean;
+	onStatus?: (status: string) => void;
 	loadArea?: boolean;
 	open?: boolean;
 	renderPreview?: (plan: MapPlan | null, name?: string, offlineAction?: ReactNode) => ReactNode;
@@ -90,6 +91,16 @@ export default function OfflineMapDownload({
 		};
 	}, [shouldLoad, server, token, datasetId, attempt]);
 
+	const status = starting ? "Downloading" : offlineMapStatus(info, dataset?.version, plan);
+	const statusLabel =
+		status === "Downloading" && info.percentage !== undefined
+			? `Downloading · ${Math.floor(info.percentage)}%`
+			: status;
+
+	useEffect(() => {
+		onStatus?.(statusLabel);
+	}, [onStatus, statusLabel]);
+
 	if (!offlineMapsSupported)
 		return (
 			renderPreview?.(plan, dataset?.metadata.name) ??
@@ -109,47 +120,52 @@ export default function OfflineMapDownload({
 			setReload((value) => value + 1);
 		}
 	};
-	const matchesRevision =
-		!dataset ||
-		(dataset.version === info.version &&
-			plan?.bounds.every((coordinate, index) => coordinate === info.plan?.bounds[index]));
 	const loading = expanded && Boolean(offlineMapStyle) && !dataset && !error;
-	const status = starting
-		? "Downloading"
-		: (info.status === "Ready offline" && !matchesRevision) || (error && dataset)
-			? "Incomplete"
-			: info.status;
-	const offlineAction = (
-		<Action
-			title={expanded ? "Hide offline map" : "Offline map"}
+	const canDownload = Boolean(offlineMapStyle && dataset && plan);
+	const actionLabel =
+		status === "Ready offline"
+			? "Inspect saved offline map"
+			: status === "Incomplete"
+				? "Retry offline map download"
+				: status === "Downloading"
+					? statusLabel
+					: "Download offline map";
+	const offlineAction = (canDownload || status === "Ready offline" || status === "Downloading") && (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel={expanded ? "Hide offline map details" : actionLabel}
+			accessibilityState={{ expanded }}
+			style={({ pressed }) => [styles.compact, pressed && styles.pressed]}
 			onPress={() => {
-				if (!expanded) {
-					setError("");
-					if (shouldLoad && !dataset && error) setAttempt((value) => value + 1);
+				if (!expanded && canDownload && (status === "Not downloaded" || status === "Incomplete")) {
+					void start();
+					return;
 				}
 				setExpanded(!expanded);
-			}}
-		/>
+			}}>
+			<Text style={styles.compactText}>
+				{status === "Ready offline"
+					? "✓"
+					: status === "Downloading"
+						? info.percentage === undefined
+							? "…"
+							: `${Math.floor(info.percentage)}%`
+						: status === "Incomplete"
+							? "↻"
+							: "↓"}
+			</Text>
+		</Pressable>
 	);
 	return (
 		<View style={styles.panel}>
-			{renderPreview
-				? renderPreview(plan, dataset?.metadata.name, offlineAction)
-				: open === undefined
-					? offlineAction
-					: null}
-			{(expanded || status !== "Not downloaded") && (
-				<Text
-					accessibilityLiveRegion="polite"
-					style={styles.caption}>
-					{status}
-					{status === "Downloading" && info.percentage !== undefined
-						? ` · ${Math.floor(info.percentage)}%`
-						: ""}
-				</Text>
-			)}
+			{renderPreview?.(plan, dataset?.metadata.name, offlineAction)}
 			{expanded && (
 				<>
+					<Text
+						accessibilityLiveRegion="polite"
+						style={styles.caption}>
+						{statusLabel}
+					</Text>
 					{!offlineMapStyle && (
 						<Text style={styles.caption}>Offline maps require an offline-enabled map source.</Text>
 					)}
@@ -159,13 +175,11 @@ export default function OfflineMapDownload({
 							<Text style={styles.caption}>
 								Game area + {MAP_MARGIN_METERS} m margin · Zoom {plan.minZoom}–{plan.maxZoom}
 							</Text>
-							{preview && (
-								<GameMap
-									key={plan.bounds.join(",")}
-									plan={plan}
-									players={[]}
-								/>
-							)}
+							<GameMap
+								key={plan.bounds.join(",")}
+								plan={plan}
+								players={[]}
+							/>
 						</>
 					)}
 					{dataset && !plan && (
@@ -202,5 +216,16 @@ export default function OfflineMapDownload({
 
 const styles = StyleSheet.create({
 	panel: { gap: 8 },
+	compact: {
+		minWidth: 44,
+		minHeight: 44,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 22,
+		backgroundColor: colors.purple,
+		paddingHorizontal: 8,
+	},
+	compactText: { color: "white", fontSize: 18 },
+	pressed: { opacity: 0.7 },
 	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
 });
