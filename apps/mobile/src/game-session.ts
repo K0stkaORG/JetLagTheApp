@@ -52,6 +52,8 @@ export function openGameSession(
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
 	let attempts = 0;
 	let foreground = false;
+	let backgroundAllowed = false;
+	let backgroundRun: { since: number; lastFix: number } | null = null;
 	let locationRun: AbortController | null = null;
 	let locationBusy = false;
 	let locationTimer: ReturnType<typeof setTimeout> | undefined;
@@ -209,6 +211,7 @@ export function openGameSession(
 			pending.cords.coordinates[1] === cords.coordinates[1]
 		) {
 			lastPositionConfirmedAt = Date.now();
+			locationMessage = "";
 			pending.finish(true);
 		}
 		update((current) => ({
@@ -243,6 +246,11 @@ export function openGameSession(
 	}
 
 	function syncLocationSharing() {
+		if (!closed && backgroundAllowed && !foreground && socket.connected && snapshot?.timeline.phase === "in-progress") {
+			backgroundRun ??= { since: Date.now(), lastFix: 0 };
+		} else {
+			backgroundRun = null;
+		}
 		if (!readDevicePosition || !foreground || !socket.connected || snapshot?.timeline.phase !== "in-progress") {
 			locationRun?.abort();
 			locationRun = null;
@@ -262,7 +270,8 @@ export function openGameSession(
 		locationBusy = true;
 		let message = "";
 		try {
-			await sendPosition(() => readDevicePosition(run.signal), current);
+			const result = await sendPosition(() => readDevicePosition(run.signal), current);
+			if (result !== true) message = locationMessage;
 		} catch (error) {
 			message = error instanceof Error ? error.message : "Device location is unavailable.";
 		} finally {
@@ -287,8 +296,32 @@ export function openGameSession(
 		},
 		sendPosition,
 		setLocationForeground(visible: boolean) {
+			const returning = visible && !foreground;
 			foreground = visible;
+			if (returning && snapshot?.timeline.phase === "in-progress" &&
+				(lastPositionConfirmedAt === null || Date.now() - lastPositionConfirmedAt > 15000)) {
+				locationMessage = "Waiting for a fresh location update.";
+				publishView();
+			} else {
+				syncLocationSharing();
+			}
+		},
+		setLocationBackgroundAllowed(allowed: boolean) {
+			backgroundAllowed = allowed;
 			syncLocationSharing();
+		},
+		async shareBackgroundPosition(cords: Point, timestamp: number) {
+			const run = backgroundRun;
+			if (!run || pendingPosition || timestamp <= run.since ||
+				Date.now() - timestamp > 15000 || timestamp - run.lastFix < 5000) return false;
+			run.lastFix = timestamp;
+			try {
+				return await sendPosition(() => cords, () => run === backgroundRun);
+			} catch (error) {
+				locationMessage = error instanceof Error ? error.message : "Location sharing stalled.";
+				publishView();
+				return false;
+			}
 		},
 		close() {
 			closed = true;

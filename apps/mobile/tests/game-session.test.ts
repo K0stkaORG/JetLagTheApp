@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import type { Point } from "@jetlag/shared-types";
 import { Server } from "socket.io";
 import { openGameSession, type GameSessionView } from "../src/game-session";
 import type { SavedGameView } from "../src/saved-game";
@@ -171,7 +172,7 @@ test("temporary connection failure retries while explicit access rejections stop
 	}
 });
 
-test("foreground sharing waits for live play and discards a fix across a pause and resume", async () => {
+test("location sharing uses fresh fixes from the selected running game", async () => {
 	const http = createServer();
 	const server = new Server(http);
 	http.listen(0, "127.0.0.1");
@@ -237,12 +238,33 @@ test("foreground sharing waits for live play and discards a fix across a pause a
 		assert.equal(views.at(-1)?.lastPositionConfirmedAt, null);
 		socket.emit("general.player.positionUpdate", { userId: 1, cords: data.cords, gameTime: 1500 });
 		await waitFor(() => Boolean(views.at(-1)?.lastPositionConfirmedAt));
-		const lastConfirmed = views.at(-1)?.lastPositionConfirmedAt;
 		session.setLocationForeground(false);
 		assert.equal(readSignal?.aborted, true);
+		const staleFixAt = Date.now() - 1000;
+		const cords: Point = { type: "Point", coordinates: [16, 52] };
+		assert.equal(await session.shareBackgroundPosition(cords, Date.now()), false);
+		session.setLocationBackgroundAllowed(true);
+		assert.equal(await session.shareBackgroundPosition(cords, staleFixAt), false);
+		await delay(5);
+		const backgroundUpdate = once(socket, "general.player.positionUpdate", { signal: AbortSignal.timeout(5000) });
+		const result = session.shareBackgroundPosition(cords, Date.now());
+		const [backgroundData] = await backgroundUpdate;
+		assert.deepEqual(backgroundData, { cords });
+		socket.emit("general.player.positionUpdate", { userId: 1, cords, gameTime: 1600 });
+		assert.equal(await result, true);
+		socket.emit("general.timeline.pause", { gameTime: 1600, sync: new Date() });
+		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "paused");
+		const pausedFixAt = Date.now();
+		assert.equal(await session.shareBackgroundPosition(cords, pausedFixAt), false);
+		socket.emit("general.timeline.resume", { gameTime: 1600, sync: new Date() });
+		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "in-progress");
+		assert.equal(await session.shareBackgroundPosition(cords, pausedFixAt), false);
+		session.setLocationBackgroundAllowed(false);
+		assert.equal(await session.shareBackgroundPosition(cords, Date.now()), false);
+		const lastBackgroundConfirmation = views.at(-1)?.lastPositionConfirmedAt;
 		session.setLocationForeground(true);
 		await waitFor(() => views.at(-1)?.locationMessage === "Device location is unavailable.");
-		assert.equal(views.at(-1)?.lastPositionConfirmedAt, lastConfirmed);
+		assert.equal(views.at(-1)?.lastPositionConfirmedAt, lastBackgroundConfirmation);
 	} finally {
 		session.close();
 		await server.close();

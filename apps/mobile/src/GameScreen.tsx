@@ -2,11 +2,12 @@ import { StrictMultiPolygon, type LobbyListResponse, type Point, type Polygon } 
 import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, BackHandler, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { AppState, BackHandler, Linking, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Action, Badge, fonts, gameClock, logo, themedStyles, useTheme } from "./Design";
 import GameMap from "./GameMap";
 import OfflineMapDownload from "./OfflineMapDownload";
+import { setBackgroundLocation, supportsBackgroundLocation } from "./background-location";
 import { openGameSession, type GameAccessRejection, type GameSessionView } from "./game-session";
 import { areaBounds } from "./map-camera";
 import { visibleMapOverlays, type MapOverlay } from "./map-overlays";
@@ -49,6 +50,8 @@ export default function GameScreen({
 		syncedAt: null,
 	});
 	const session = useRef<ReturnType<typeof openGameSession> | null>(null);
+	const [backgroundStatus, setBackgroundStatus] = useState("Location sharing is limited to when JetLag is open.");
+	const requestBackground = useRef<() => void>(undefined);
 	const [mapPlan, setMapPlan] = useState<MapPlan | null>(null);
 	const [gameArea, setGameArea] = useState<Polygon | null>(null);
 	const [bottomOverlay, setBottomOverlay] = useState(0);
@@ -70,6 +73,63 @@ export default function GameScreen({
 	useEffect(() => {
 		let active = true;
 		let requestPermission = true;
+		let backgroundEligible = false;
+		let refreshingBackground = false;
+
+		async function refreshBackground(request = false) {
+			const current = session.current;
+			if (!supportsBackgroundLocation || !current || !backgroundEligible || refreshingBackground) return;
+			refreshingBackground = true;
+			try {
+				const foregroundPermission = await Location.getForegroundPermissionsAsync();
+				let permission = await Location.getBackgroundPermissionsAsync();
+				if (!active || current !== session.current || !backgroundEligible) return;
+				if (request) {
+					if (foregroundPermission.granted && !permission.granted && permission.canAskAgain) {
+						permission = await Location.requestBackgroundPermissionsAsync();
+					} else {
+						await Linking.openSettings();
+					}
+				}
+				if (!active || current !== session.current || !backgroundEligible) return;
+				if (!foregroundPermission.granted || !permission.granted) {
+					current.setLocationBackgroundAllowed(false);
+					setBackgroundStatus("Location sharing is limited to when JetLag is open.");
+					await setBackgroundLocation();
+					return;
+				}
+				if (AppState.currentState !== "active") return;
+				await setBackgroundLocation(async (fix) => {
+					try {
+						if (!(await Location.getBackgroundPermissionsAsync()).granted) {
+							current.setLocationBackgroundAllowed(false);
+							if (active && current === session.current && backgroundEligible) {
+								setBackgroundStatus("Location sharing is limited to when JetLag is open.");
+								await setBackgroundLocation();
+							}
+							return;
+						}
+						await current.shareBackgroundPosition(
+							{ type: "Point", coordinates: [fix.coords.longitude, fix.coords.latitude] },
+							fix.timestamp,
+						);
+					} catch {
+						// A fix without verifiable permission is dropped.
+					}
+				});
+				if (!active || current !== session.current || !backgroundEligible) return;
+				current.setLocationBackgroundAllowed(true);
+				setBackgroundStatus("Background location is enabled during live play.");
+			} catch {
+				if (!active || current !== session.current || !backgroundEligible) return;
+				current.setLocationBackgroundAllowed(false);
+				setBackgroundStatus("Background location is unavailable. Sharing can continue while JetLag is open.");
+			} finally {
+				refreshingBackground = false;
+			}
+		}
+
+		requestBackground.current = () => void refreshBackground(true);
 		const scope = { server, nickname, game };
 		void loadSavedGame(scope).then((saved) => {
 			if (!active) return;
@@ -80,6 +140,18 @@ export default function GameScreen({
 				(view) => {
 					if (!active) return;
 					setView(view);
+					if (view.rejection || view.snapshot?.timeline.phase === "ended") {
+						if (backgroundEligible) {
+							backgroundEligible = false;
+							session.current?.setLocationBackgroundAllowed(false);
+							void setBackgroundLocation().catch(() => undefined);
+						}
+					} else if (view.live && view.snapshot?.timeline.phase === "in-progress" && !backgroundEligible) {
+						// Keep the native listener through pauses and reconnects so delivery can resume
+						// while backgrounded. The session rejects fixes outside live running play.
+						backgroundEligible = true;
+						if (AppState.currentState === "active") void refreshBackground();
+					}
 					if (view.rejection) {
 						onAccessLoss(view.rejection);
 						return;
@@ -103,11 +175,16 @@ export default function GameScreen({
 		});
 		const foreground = AppState.addEventListener("change", (state) => {
 			session.current?.setLocationForeground(state === "active");
-			if (state === "active") session.current?.retryIfWaiting();
+			if (state === "active") {
+				session.current?.retryIfWaiting();
+				void refreshBackground();
+			}
 		});
 		return () => {
 			active = false;
 			foreground.remove();
+			requestBackground.current = undefined;
+			void setBackgroundLocation().catch(() => undefined);
 			session.current?.close();
 			session.current = null;
 		};
@@ -203,6 +280,15 @@ export default function GameScreen({
 								<Text style={styles.caption}>
 									Location shared at {new Date(lastPositionConfirmedAt).toLocaleTimeString()}
 								</Text>
+							)}
+							{running && live && supportsBackgroundLocation && (
+								<>
+									<Text style={styles.caption}>{backgroundStatus}</Text>
+									<Text style={styles.caption}>
+										Allow background location to keep sharing during live play when you lock your phone or use another app.
+									</Text>
+									<Action title="Background location settings" onPress={() => requestBackground.current?.()} />
+								</>
 							)}
 							<Action
 								title="Offline map"

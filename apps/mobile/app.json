@@ -38,6 +38,10 @@
       [
         "expo-location",
         {
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "Allow JetLag to share your location during live play when you lock your phone or use another app.",
+          "locationAlwaysPermission": "Allow JetLag to share your location during live play when you lock your phone or use another app.",
           "locationWhenInUsePermission": "Allow JetLag to share your position with players in your game."
         }
       ],
