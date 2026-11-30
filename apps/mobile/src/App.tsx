@@ -1,4 +1,3 @@
-import type { LobbyListResponse } from "@jetlag/shared-types";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -6,7 +5,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, Vi
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Action, BrandBackground, fonts, themedStyles, useTheme } from "./Design";
 import GameScreen from "./GameScreen";
-import Lobby from "./Lobby";
+import Lobby, { type LobbySample, type LobbySelection } from "./Lobby";
 import { FormCard, FormField } from "./SignInForm";
 import type { GameAccessRejection } from "./game-session";
 import { getLobby, register, rejectedSession, revalidate, serverAddress, signIn, verifyServer } from "./server";
@@ -17,7 +16,7 @@ function MobileApp() {
 	const { colors } = useTheme();
 	const [settings, setSettings] = useState<Settings | null>(null);
 
-	const [lobby, setLobby] = useState<LobbyListResponse | null>(null);
+	const [lobby, setLobby] = useState<LobbySample | null>(null);
 	const [switchingServer, setSwitchingServer] = useState(false);
 	const [notice, setNotice] = useState("");
 	const [address, setAddress] = useState("");
@@ -48,7 +47,7 @@ function MobileApp() {
 	);
 
 	const loadLobby = useCallback(
-		async (current: Settings) => {
+		async (current: Settings, selection?: LobbySelection) => {
 			if (!current.session) return;
 			const { server, session } = current;
 			let token = session.token;
@@ -59,7 +58,8 @@ function MobileApp() {
 					await save({ server, session: { ...session, token } });
 					needsRevalidation.current = false;
 				}
-				setLobby(await getLobby(server, token));
+				const games = await getLobby(server, token);
+				setLobby({ games, receivedAt: Date.now(), selection });
 			} catch (error) {
 				if (!rejectedSession(error)) {
 					throw new Error("Could not refresh the lobby. Reconnect and try again.");
@@ -159,7 +159,13 @@ function MobileApp() {
 				const next = { ...settings, selectedGame: undefined };
 				await save(next);
 				await clearSavedGame();
-				setLobby((current) => current?.filter((game) => game.id !== settings.selectedGame?.id) ?? null);
+				setLobby(
+					(current) =>
+						current && {
+							...current,
+							games: current.games.filter((game) => game.id !== settings.selectedGame?.id),
+						},
+				);
 				setNotice("You no longer have access to that game.");
 				await loadLobby(next);
 			}),
@@ -173,7 +179,7 @@ function MobileApp() {
 			<GameScreen
 				key={selectedGame.selectionId}
 				game={selectedGame}
-				summary={lobby?.find(({ id }) => id === selectedGame.id)}
+				summary={lobby?.games.find(({ id }) => id === selectedGame.id)}
 				server={settings.server}
 				token={settings.session.token}
 				nickname={settings.session.nickname}
@@ -314,14 +320,14 @@ function MobileApp() {
 							</>
 						) : (
 							<Lobby
-								games={lobby}
+								sample={lobby}
 								server={settings.server}
 								nickname={signedIn.nickname}
 								token={signedIn.token}
 								busy={busy}
 								error={error}
 								notice={notice}
-								onRefresh={() => run(() => loadLobby(settings))}
+								onRefresh={(selection) => run(() => loadLobby(settings, selection))}
 								onSignOut={() => leave({ server: settings.server })}
 								onJoin={(game) =>
 									run(() =>
