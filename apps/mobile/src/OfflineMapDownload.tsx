@@ -171,18 +171,6 @@ export default function OfflineMapDownload({
 						<Text style={styles.caption}>Offline maps require an offline-enabled map source.</Text>
 					)}
 					{loading && <Text style={styles.caption}>Loading game area…</Text>}
-					{plan && (
-						<>
-							<Text style={styles.caption}>
-								Game area + {MAP_MARGIN_METERS} m margin · Zoom {plan.minZoom}–{plan.maxZoom}
-							</Text>
-							<GameMap
-								key={plan.bounds.join(",")}
-								plan={plan}
-								players={[]}
-							/>
-						</>
-					)}
 					{dataset && !plan && (
 						<Text style={styles.caption}>This dataset has no downloadable game area.</Text>
 					)}
@@ -208,6 +196,18 @@ export default function OfflineMapDownload({
 							disabled={starting || status === "Downloading"}
 							onPress={start}
 						/>
+					)}
+					{plan && (
+						<>
+							<Text style={styles.caption}>
+								Game area + {MAP_MARGIN_METERS} m margin · Zoom {plan.minZoom}–{plan.maxZoom}
+							</Text>
+							<GameMap
+								key={plan.bounds.join(",")}
+								plan={plan}
+								players={[]}
+							/>
+						</>
 					)}
 				</>
 			)}

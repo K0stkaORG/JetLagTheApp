@@ -214,7 +214,7 @@ export default function GameMap({
 						: undefined
 				}
 				style={styles.map}
-				androidView={mode ? "texture" : "surface"}
+				androidView="texture"
 				dragPan={mode !== "card"}
 				touchZoom={mode !== "card"}
 				doubleTapZoom={mode !== "card"}
