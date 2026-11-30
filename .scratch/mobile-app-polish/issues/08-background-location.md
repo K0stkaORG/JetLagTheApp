@@ -12,3 +12,5 @@
 - [ ] With background permission, verify fresh fixes reach the selected running game while the phone locks or another app is foregrounded on supported Android and iOS builds.
 - [ ] Preserve the foreground sharing lifecycle and recipient rules in the background. Confirm that pause, disconnect, leave, sign-out, and access loss prevent further sends, and that recovery waits for fresh live game state.
 - [ ] Keep sharing status accurate when background permission is absent or revoked, the OS suspends updates, or the app returns to the foreground.
+
+**Integration verification (2026-11-30)** — Android 17 release-mode APK: the fixture recorded fresh coordinates with Launcher visible and again while the screen was asleep. It recorded no positions between pause and resume. Emulator testing exposed a missing manifest permission and restored tasks without a foreground service. Both were fixed and Android sharing was rerun. Native iOS and permission revocation remain unverified.

@@ -18,3 +18,5 @@
 [Approved interaction prototype](../camera-gesture-prototype.html)
 
 **Closed: 2026-11-30** — Implemented the full-map compass and camera target control with local positioning, role-filtered area fitting, and accessibility actions. Verified on an Android 17 emulator with a local game fixture and injected GPS. Checked compass reset, tap cycling, animated hold, proportional drag, release-position selection, outside cancellation, geometry padding, unavailable targets, and Android accessibility actions. iOS remains unverified.
+
+**Integration verification (2026-11-30)** — Integration regression on Android 17: stationary hold opened the camera pill, the possible hiding area target fit its geometry, and a quick left drag selected the game area.
