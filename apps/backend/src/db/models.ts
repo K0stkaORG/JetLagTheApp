@@ -17,6 +17,7 @@ export const Users = pgTable(
 			length: 255,
 		}).notNull(),
 		colors: jsonb("colors").notNull().$type<User["colors"]>(),
+		deleted: boolean("deleted").default(false),
 	},
 	(table) => [uniqueIndex("users_nickname_index").on(table.nickname)],
 );

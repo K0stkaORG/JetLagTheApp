@@ -1,11 +1,10 @@
-import { Users, db } from "@/db";
+import { Users, activeUser, and, db, eq } from "@/db";
 import { LoginRequest, LoginResponse, RegisterRequest, RevalidateResponse } from "@jetlag/shared-types";
 
 import { Auth } from "@/lib/auth";
 import { getUserColors } from "@/lib/branding/colors";
 import { UserRequestError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { eq } from "drizzle-orm";
 import { Router } from "express";
 import { ProtectedRouteHandler } from "../middleware/auth";
 import { RouteHandler } from "../middleware/validation";
@@ -16,7 +15,7 @@ authRouter.post(
 	"/login",
 	RouteHandler(LoginRequest, async ({ nickname, password }): Promise<LoginResponse> => {
 		const user = await db.query.Users.findFirst({
-			where: eq(Users.nickname, nickname),
+			where: and(eq(Users.nickname, nickname), activeUser),
 		});
 
 		if (!user || !(await Auth.password.verify(password, user.passwordHash)))

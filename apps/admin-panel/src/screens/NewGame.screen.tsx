@@ -1,5 +1,6 @@
 import JsonEditorCard from "@/components/JsonEditorCard";
 import ScreenTemplate from "@/components/ScreenTemplate";
+import UserAvatar from "@/components/UserAvatar";
 import ValidatedJsonEditor, { ValidatedJsonEditorHandle } from "@/components/ValidatedJsonEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -267,12 +268,9 @@ const NewGameScreen = () => {
 																			: "bg-card text-foreground hover:bg-muted border-border border"
 																	}`}>
 																	<div className="flex items-center gap-2">
-																		<div
-																			className="size-2.5 shrink-0 rounded-full"
-																			style={{
-																				backgroundColor: user.colors.light,
-																				boxShadow: `0 0 0 1.5px ${user.colors.dark}`,
-																			}}
+																		<UserAvatar
+																			colors={user.colors}
+																			compact
 																		/>
 																		<span>{user.nickname}</span>
 																	</div>

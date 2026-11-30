@@ -6,6 +6,8 @@ import {
 	AdminGamesListResponse,
 	AdminRequestWithDatasetMetadataId,
 	AdminRequestWithGameId,
+	AdminUserIdRequest,
+	AdminUserInfoResponse,
 	AdminUsersListResponse,
 } from "@jetlag/shared-types";
 import { Outlet, createBrowserRouter, data, isRouteErrorResponse, useRouteError } from "react-router";
@@ -17,9 +19,11 @@ import DatasetsScreen from "@/screens/Datasets.screen";
 import GamesScreen from "@/screens/Games.screen";
 import ManageDatasetScreen from "@/screens/ManageDataset.screen";
 import ManageGameScreen from "@/screens/ManageGameScreen";
+import ManageUserScreen from "@/screens/ManageUser.screen";
 import NewDatasetScreen from "@/screens/NewDataset.screen";
 import NewGameScreen from "@/screens/NewGame.screen";
 import StatusScreen from "@/screens/Status.screen";
+import UsersScreen from "@/screens/Users.screen";
 import { RouterProvider } from "react-router/dom";
 import { useServer } from "./server";
 
@@ -182,6 +186,44 @@ export const Routes = () => {
 										throw data(null, { status: 404 });
 									},
 									element: <ManageDatasetScreen />,
+								},
+							],
+						},
+						{
+							path: "users",
+							children: [
+								{
+									index: true,
+									loader: async () => {
+										const response = await useServer<void, AdminUsersListResponse>({
+											method: "GET",
+											path: "/users/list",
+											showPendingToast: false,
+										});
+
+										if (response.result === "success") return response.data;
+
+										return [];
+									},
+									element: <UsersScreen />,
+								},
+								{
+									path: ":userId",
+									loader: async ({ params }) => {
+										const request = AdminUserIdRequest.safeParse({ userId: Number(params.userId) });
+										if (!request.success) throw data(null, { status: 404 });
+
+										const response = await useServer<AdminUserIdRequest, AdminUserInfoResponse>({
+											path: "/users/info",
+											data: request.data,
+											showPendingToast: false,
+										});
+
+										if (response.result === "success") return response.data;
+
+										throw data(null, { status: 404 });
+									},
+									element: <ManageUserScreen />,
 								},
 							],
 						},

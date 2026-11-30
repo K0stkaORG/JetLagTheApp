@@ -1,4 +1,4 @@
-import { db, desc, eq, GameAccess, PlayerPositions, Users } from "@/db";
+import { activeUser, activeUserIds, and, db, desc, eq, GameAccess, inArray, PlayerPositions, Users } from "@/db";
 import { NULL_POINT, toPoint, User } from "@jetlag/shared-types";
 
 import { ExtendedError } from "@/lib/errors";
@@ -16,7 +16,7 @@ export class HideAndSeekPlayerFactory implements IPlayerFactory {
 				nickname: true,
 				colors: true,
 			},
-			where: eq(Users.id, userId),
+			where: and(eq(Users.id, userId), activeUser),
 			with: {
 				playerPositions: {
 					columns: {
@@ -64,7 +64,7 @@ export class HideAndSeekPlayerFactory implements IPlayerFactory {
 	public async getAllForServer(): Promise<HideAndSeekPlayer[]> {
 		const players = await db.query.GameAccess.findMany({
 			columns: {},
-			where: eq(GameAccess.gameId, this.server.game.id),
+			where: and(eq(GameAccess.gameId, this.server.game.id), inArray(GameAccess.userId, activeUserIds())),
 			with: {
 				user: {
 					columns: {

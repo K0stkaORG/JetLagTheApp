@@ -15,7 +15,7 @@ import {
 	stop,
 } from "./gameManagement";
 import { loadState } from "./loadState";
-import { getLobbyForUser } from "./restAPI";
+import { getAllServersWithUser, getLobbyForUser } from "./restAPI";
 
 export class Orchestrator {
 	private constructor(
@@ -60,6 +60,8 @@ export class Orchestrator {
 	}
 
 	public getLobbyForUser = getLobbyForUser;
+
+	public getAllServersWithUser = getAllServersWithUser;
 
 	public scheduleNewGame = scheduleNewGame;
 

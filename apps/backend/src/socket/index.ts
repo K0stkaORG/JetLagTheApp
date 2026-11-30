@@ -1,6 +1,6 @@
 import { BaseGameServerIO, BaseGameServerSocket } from "@/lib/types";
 
-import { Auth } from "@/lib/auth";
+import { Auth, isUserActive } from "@/lib/auth";
 import { ExtendedError } from "@/lib/errors";
 import { Player } from "@/lib/gameServer/player";
 import { logger } from "@/lib/logger";
@@ -50,6 +50,20 @@ export function setupSocketHandlers(io: BaseGameServerIO): void {
 			socket.join(ADMIN_TELEMETRY_ROOM);
 
 			return next();
+		}
+
+		try {
+			if (!userId || !(await isUserActive(userId))) return throwError("Authentication failed: Invalid user");
+		} catch (error) {
+			logger.error(
+				new ExtendedError("Failed to verify socket user", {
+					error,
+					service: "socket",
+					socketId: socket.id,
+					userId,
+				}),
+			);
+			return throwError("Authentication failed: Could not verify user");
 		}
 
 		const server = Orchestrator.instance.getServer(socketTokenValidation.data.gameId);
