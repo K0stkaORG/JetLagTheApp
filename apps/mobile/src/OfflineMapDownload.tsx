@@ -1,7 +1,7 @@
 import type { GetDatasetResponse, Polygon } from "@jetlag/shared-types";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { Action, colors, fonts } from "./Design";
+import { Text, View } from "react-native";
+import { Action, fonts, themedStyles } from "./Design";
 import GameMap from "./GameMap";
 import {
 	MAP_MARGIN_METERS,
@@ -34,6 +34,7 @@ export default function OfflineMapDownload({
 	open?: boolean;
 	renderPreview?: (plan: MapPlan | null, name?: string, offlineAction?: ReactNode) => ReactNode;
 }) {
+	const styles = useStyles();
 	const [expandedInternally, setExpanded] = useState(false);
 	const expanded = open ?? expandedInternally;
 	const [dataset, setDataset] = useState<GetDatasetResponse | null>(null);
@@ -200,7 +201,7 @@ export default function OfflineMapDownload({
 	);
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
 	panel: { gap: 8 },
 	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
-});
+}));

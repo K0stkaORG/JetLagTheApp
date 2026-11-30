@@ -3,8 +3,8 @@ import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Action, Badge, colors, fonts, gameClock, logo } from "./Design";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Action, Badge, fonts, gameClock, logo, themedStyles, useTheme } from "./Design";
 import GameMap from "./GameMap";
 import OfflineMapDownload from "./OfflineMapDownload";
 import { openGameSession, type GameAccessRejection, type GameSessionView } from "./game-session";
@@ -35,6 +35,9 @@ export default function GameScreen({
 	recoveryError: string;
 	onAccessLoss: (reason: GameAccessRejection) => void;
 }) {
+	const styles = useStyles();
+	const { colors } = useTheme();
+	const { top } = useSafeAreaInsets();
 	const [{ snapshot, error, clockReceivedAt, live, syncedAt, rejection }, setView] = useState<GameSessionView>({
 		snapshot: null,
 		error: null,
@@ -177,6 +180,10 @@ export default function GameScreen({
 					</Text>
 				</View>
 			)}
+			<View
+				pointerEvents="none"
+				style={[styles.statusBar, { height: top }]}
+			/>
 			<SafeAreaView
 				pointerEvents="box-none"
 				style={styles.overlay}>
@@ -188,6 +195,8 @@ export default function GameScreen({
 							title={panel === "menu" ? "Close game menu" : "Open game menu"}
 							variant="icon"
 							icon={require("../assets/images/menu.svg")}
+							iconTint={colors.ink}
+							style={styles.menuButton}
 							onPress={() => setPanel(panel === "menu" ? null : "menu")}
 						/>
 						{players && (
@@ -291,6 +300,7 @@ export default function GameScreen({
 										style={styles.overlayOption}>
 										<Text style={[styles.label, styles.overlayLabel]}>{label}</Text>
 										<Switch
+											trackColor={{ false: colors.border, true: colors.purple }}
 											accessibilityLabel={label}
 											value={visible[id]}
 											onValueChange={(value) =>
@@ -353,8 +363,9 @@ export default function GameScreen({
 	);
 }
 
-const styles = StyleSheet.create({
-	screen: { flex: 1, backgroundColor: "#e9e6dd" },
+const useStyles = themedStyles((colors) => ({
+	screen: { flex: 1, backgroundColor: colors.map },
+	statusBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: colors.background },
 	overlay: { ...StyleSheet.absoluteFill, justifyContent: "space-between" },
 	toolbar: {
 		flexDirection: "row",
@@ -364,7 +375,8 @@ const styles = StyleSheet.create({
 		paddingTop: 8,
 		gap: 8,
 	},
-	menu: { alignSelf: "flex-start", marginLeft: 20, backgroundColor: "white", borderRadius: 12, padding: 8 },
+	menuButton: { backgroundColor: colors.surface, borderRadius: 23 },
+	menu: { alignSelf: "flex-start", marginLeft: 20, backgroundColor: colors.surface, borderRadius: 12, padding: 8 },
 	overlayLabel: { flexShrink: 1 },
 	overlayOption: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
 	badges: { flexDirection: "row", flexShrink: 1, flexWrap: "wrap", justifyContent: "flex-end", gap: 4 },
@@ -374,14 +386,14 @@ const styles = StyleSheet.create({
 		color: colors.ink,
 		fontFamily: fonts.bold,
 		fontSize: 29,
-		backgroundColor: "white",
+		backgroundColor: colors.surface,
 		borderRadius: 11,
 		paddingHorizontal: 16,
 		paddingVertical: 2,
 		overflow: "hidden",
 	},
 	bottom: { margin: 12, gap: 6, maxHeight: "75%" },
-	details: { maxHeight: 320, flexShrink: 1, borderRadius: 20, backgroundColor: "white", overflow: "hidden" },
+	details: { maxHeight: 320, flexShrink: 1, borderRadius: 20, backgroundColor: colors.surface, overflow: "hidden" },
 	hidden: { display: "none" },
 	detailsContent: { padding: 16, gap: 8 },
 	heading: { color: colors.ink, fontFamily: fonts.bold, fontSize: 24 },
@@ -392,11 +404,11 @@ const styles = StyleSheet.create({
 		fontFamily: fonts.bold,
 		fontSize: 15,
 		padding: 9,
-		backgroundColor: "white",
+		backgroundColor: colors.surface,
 		borderRadius: 12,
 	},
-	recovery: { padding: 8, gap: 4, backgroundColor: "white", borderRadius: 12 },
+	recovery: { padding: 8, gap: 4, backgroundColor: colors.surface, borderRadius: 12 },
 	recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center" },
 	error: { color: colors.error, fontFamily: fonts.bold, fontSize: 15 },
 	share: { alignSelf: "center", transform: [{ rotate: "0deg" }] },
-});
+}));

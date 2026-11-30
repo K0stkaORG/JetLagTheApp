@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { Action, colors, fonts } from "./Design";
+import { Text, View } from "react-native";
+import { Action, fonts, themedStyles } from "./Design";
 import type { OfflineMapListItem } from "./offline-map-plan";
 import { listOfflineMaps, offlineMapsSupported, removeOfflineMap } from "./offline-maps";
 
@@ -13,6 +13,7 @@ export default function OfflineMapsList({
 	nickname: string;
 	onRemoved: () => void;
 }) {
+	const styles = useStyles();
 	const [open, setOpen] = useState(false);
 	const [items, setItems] = useState<OfflineMapListItem[] | null>(null);
 	const [error, setError] = useState("");
@@ -95,8 +96,8 @@ export default function OfflineMapsList({
 	);
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
 	panel: { gap: 8 },
 	title: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
 	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
-});
+}));

@@ -11,7 +11,7 @@ import {
 	useWindowDimensions,
 	View,
 } from "react-native";
-import { Action, Badge, colors, fonts, gameClock, logo, underline } from "./Design";
+import { Action, Badge, fonts, gameClock, logo, themedStyles, underline, useTheme } from "./Design";
 import GameMap from "./GameMap";
 import OfflineMapDownload from "./OfflineMapDownload";
 import OfflineMapsList from "./OfflineMapsList";
@@ -33,6 +33,7 @@ function LobbyClock({
 	receivedAt: number;
 	highlighted: boolean;
 }) {
+	const styles = useStyles();
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		if (game.phase !== "in-progress" && game.phase !== "not-started") return;
@@ -71,6 +72,8 @@ export default function Lobby({
 	onRefresh: (selection?: LobbySelection) => void;
 	onSignOut: () => void;
 }) {
+	const styles = useStyles();
+	const { colors, isDark } = useTheme();
 	const { width } = useWindowDimensions();
 	const cardWidth = Math.min(356, width - 48);
 	const carousel = useRef<ScrollView>(null);
@@ -144,6 +147,7 @@ export default function Lobby({
 				<Image
 					source={require("../assets/images/lobby-header.svg")}
 					style={styles.headerBacking}
+					tintColor={isDark ? colors.surface : undefined}
 					contentFit="fill"
 				/>
 				<Image
@@ -277,7 +281,7 @@ export default function Lobby({
 				</>
 			) : busy ? (
 				<ActivityIndicator
-					color={colors.purple}
+					color={colors.accent}
 					accessibilityLabel="Loading games"
 					style={styles.loading}
 				/>
@@ -297,6 +301,7 @@ export default function Lobby({
 					variant="icon"
 					disabled={busy}
 					icon={require("../assets/images/refresh.svg")}
+					iconTint={isDark ? colors.ink : undefined}
 					iconSize={25}
 					style={styles.refresh}
 					onPress={() => onRefresh()}
@@ -320,7 +325,7 @@ export default function Lobby({
 	);
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
 	lobby: { gap: 18, alignSelf: "center" },
 	header: { minHeight: 138.635, flexDirection: "row", alignItems: "center", paddingRight: 18, gap: 9 },
 	headerBacking: { ...StyleSheet.absoluteFill, height: 138.635, width: "100%" },
@@ -329,8 +334,8 @@ const styles = StyleSheet.create({
 	title: { fontFamily: fonts.bold, fontSize: 29, color: colors.ink },
 	caption: { fontFamily: fonts.light, fontSize: 14, color: colors.ink },
 	bold: { fontFamily: fonts.bold },
-	card: { backgroundColor: "white", borderRadius: 20, padding: 10 },
-	preview: { height: 320, borderRadius: 14, overflow: "hidden", backgroundColor: "#e9e6dd" },
+	card: { backgroundColor: colors.surface, borderRadius: 20, padding: 10 },
+	preview: { height: 320, borderRadius: 14, overflow: "hidden", backgroundColor: colors.map },
 	badges: { position: "absolute", top: 9, right: 9, flexDirection: "row", gap: 4 },
 	freshClock: { backgroundColor: colors.purple, borderRadius: 20, padding: 2, margin: -2 },
 	underline: { width: 61.502, height: 3, marginTop: -5 },
@@ -345,21 +350,21 @@ const styles = StyleSheet.create({
 		marginVertical: -10,
 	},
 	pageTarget: { minWidth: 25, minHeight: 36, alignItems: "center", justifyContent: "center" },
-	dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#bfbfbf" },
-	activeDot: { width: 26, backgroundColor: "#767676" },
+	dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
+	activeDot: { width: 26, backgroundColor: colors.subtle },
 	toolbar: {
 		flexDirection: "row",
 		alignSelf: "center",
 		alignItems: "center",
 		borderRadius: 40,
-		backgroundColor: "white",
+		backgroundColor: colors.surface,
 		paddingHorizontal: 6,
 	},
 	refresh: { transform: [{ rotate: "-45deg" }] },
-	divider: { width: 1, height: 22, backgroundColor: "#c4c4c4" },
+	divider: { width: 1, height: 22, backgroundColor: colors.border },
 	loading: { height: 115 },
 	message: {
-		backgroundColor: "white",
+		backgroundColor: colors.surface,
 		padding: 12,
 		borderRadius: 12,
 		color: colors.muted,
@@ -367,4 +372,4 @@ const styles = StyleSheet.create({
 		fontSize: 16,
 	},
 	error: { color: colors.error },
-});
+}));

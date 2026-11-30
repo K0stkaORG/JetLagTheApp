@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Pressable, View, type GestureResponderEvent } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { themedStyles, useTheme } from "./Design";
 
 export type AreaTarget = "game" | "possible";
 export type CameraTarget = AreaTarget | "location";
@@ -18,6 +19,7 @@ const targets = {
 };
 
 function Icon({ path, active = false }: { path: string; active?: boolean }) {
+	const { colors } = useTheme();
 	return (
 		<View pointerEvents="none">
 			<Svg
@@ -27,7 +29,7 @@ function Icon({ path, active = false }: { path: string; active?: boolean }) {
 				<Path
 					d={path}
 					fill="none"
-					stroke={active ? "white" : "#26324b"}
+					stroke={active ? "white" : colors.ink}
 					strokeWidth={1.8}
 					strokeLinejoin="round"
 				/>
@@ -51,6 +53,7 @@ export default function MapCameraControls({
 	onTap: () => void;
 	onSelect: (target: CameraTarget) => void;
 }) {
+	const styles = useStyles();
 	const [width, setWidth] = useState(0);
 	const [highlight, setHighlight] = useState<CameraTarget>();
 	const choices: CameraTarget[] = [...areas, "location"];
@@ -215,11 +218,11 @@ export default function MapCameraControls({
 	);
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
 	controls: { position: "absolute", alignItems: "flex-end" },
-	pill: { height: size, backgroundColor: "white", borderRadius: size / 2, overflow: "hidden" },
+	pill: { height: size, backgroundColor: colors.surface, borderRadius: size / 2, overflow: "hidden" },
 	row: { position: "absolute", right: 0, flexDirection: "row" },
 	target: { width: size, height: size, alignItems: "center", justifyContent: "center" },
-	active: { backgroundColor: "#624be3" },
+	active: { backgroundColor: colors.purple },
 	handle: { position: "absolute", right: 0, width: size, height: size },
-});
+}));
