@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt b/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
-index bb43851fde462a7decae745f87dea2bd096466bf..a21fb3d7bf5514e71c4658205aaa9b87fe9cfa76 100644
+index bb43851..a21fb3d 100644
 --- a/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
 +++ b/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
 @@ -182,6 +182,7 @@ class MLRNPackage : BaseReactPackage() {
@@ -12,7 +12,7 @@ index bb43851fde462a7decae745f87dea2bd096466bf..a21fb3d7bf5514e71c4658205aaa9b87
          // components
 diff --git a/android/src/main/java/org/maplibre/reactnative/modules/BrightOfflineRequests.kt b/android/src/main/java/org/maplibre/reactnative/modules/BrightOfflineRequests.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..48df4dca72ee9e192599910581a0cde6011e692c
+index 0000000..48df4dc
 --- /dev/null
 +++ b/android/src/main/java/org/maplibre/reactnative/modules/BrightOfflineRequests.kt
 @@ -0,0 +1,80 @@
@@ -97,7 +97,7 @@ index 0000000000000000000000000000000000000000..48df4dca72ee9e192599910581a0cde6
 +    }
 +}
 diff --git a/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt b/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt
-index b3ae99aecf64ee98afb168002c934202c6d14e5e..660e827e2ecf9189f820e0311d01675154ac264b 100644
+index b3ae99a..660e827 100644
 --- a/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt
 +++ b/android/src/main/java/org/maplibre/reactnative/modules/MLRNOfflineModule.kt
 @@ -39,6 +39,7 @@ class MLRNOfflineModule(
@@ -206,7 +206,7 @@ index b3ae99aecf64ee98afb168002c934202c6d14e5e..660e827e2ecf9189f820e0311d016751
  
      private fun makeErrorPayload(
 diff --git a/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt b/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
-index ded923922f1b83ec71045cd883966d3d398d259f..586c6b0abff892219bf48753e20e899f2e031933 100644
+index ded9239..586c6b0 100644
 --- a/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
 +++ b/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
 @@ -1,6 +1,5 @@
@@ -273,7 +273,7 @@ index ded923922f1b83ec71045cd883966d3d398d259f..586c6b0abff892219bf48753e20e899f
 -    }
  }
 diff --git a/ios/modules/offline/MLRNOfflineModule.mm b/ios/modules/offline/MLRNOfflineModule.mm
-index 456c311a2e82799a9d10e6dce84d11b9c30306a0..18f44d7ef6371e2196d0040ae29690db23027549 100644
+index 456c311..18f44d7 100644
 --- a/ios/modules/offline/MLRNOfflineModule.mm
 +++ b/ios/modules/offline/MLRNOfflineModule.mm
 @@ -86,6 +86,10 @@ static const NSInteger MLRN_MIGRATION_VERSION = 1;
@@ -288,7 +288,7 @@ index 456c311a2e82799a9d10e6dce84d11b9c30306a0..18f44d7ef6371e2196d0040ae29690db
             resolve:(RCTPromiseResolveBlock)resolve
              reject:(RCTPromiseRejectBlock)reject {
 diff --git a/src/modules/offline/NativeOfflineModule.ts b/src/modules/offline/NativeOfflineModule.ts
-index d2073e3ddd5af1108e8035db1657a07b8d1ead6a..c0914818c827b83113234d43ad859182129338f1 100644
+index d2073e3..c091481 100644
 --- a/src/modules/offline/NativeOfflineModule.ts
 +++ b/src/modules/offline/NativeOfflineModule.ts
 @@ -34,6 +34,7 @@ type NativeOfflinePackError = {

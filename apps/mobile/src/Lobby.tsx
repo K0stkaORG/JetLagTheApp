@@ -1,6 +1,6 @@
 import type { LobbyListResponse } from "@jetlag/shared-types";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
 	ActivityIndicator,
 	AppState,
@@ -77,7 +77,7 @@ export default function Lobby({
 	const { colors, isDark } = useTheme();
 	const { width } = useWindowDimensions();
 	const cardWidth = Math.min(356, width - 48);
-	const carousel = useRef<ScrollView>(null);
+	const carousel = useRef<ComponentRef<typeof ScrollView>>(null);
 	const draggingPager = useRef<string | null>(null);
 	const games = sample?.games;
 	const [selection, setSelection] = useState<LobbySelection | null>(() => (games?.[0] ? { id: games[0].id } : null));

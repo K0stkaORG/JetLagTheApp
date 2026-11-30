@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View, type ImageStyle, type TextStyle, type ViewStyle } from "react-native";
 
 const light = {
 	background: "#f0f0f0",
@@ -35,7 +35,7 @@ export function useTheme() {
 	return { isDark, colors: isDark ? dark : light };
 }
 
-export function themedStyles<T extends StyleSheet.NamedStyles<T>>(create: (colors: typeof light) => T) {
+export function themedStyles<T extends { [K in keyof T]: ViewStyle | TextStyle | ImageStyle }>(create: (colors: typeof light) => T) {
 	const lightStyles = StyleSheet.create(create(light));
 	const darkStyles = StyleSheet.create(create(dark));
 	return function useStyles() {

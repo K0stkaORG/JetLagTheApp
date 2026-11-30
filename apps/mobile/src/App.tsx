@@ -1,6 +1,6 @@
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Action, BrandBackground, fonts, themedStyles, useTheme } from "./Design";
@@ -27,8 +27,8 @@ function MobileApp() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const running = useRef(false);
-	const passwordInput = useRef<TextInput>(null);
-	const formScroll = useRef<ScrollView>(null);
+	const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+	const formScroll = useRef<ComponentRef<typeof ScrollView>>(null);
 	const { top } = useSafeAreaInsets();
 
 	const revealFocusedField = useCallback(() => {

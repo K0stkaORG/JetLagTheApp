@@ -23,11 +23,11 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"eslint": "^10.15.0",
+		"eslint": "^10.16.0",
 		"globals": "^17.14.0",
 		"tsup": "^9.0.0",
-		"typescript-compiler": "npm:typescript@^7.0.2",
 		"typescript": "npm:@typescript/typescript6@^6.0.2",
+		"typescript-compiler": "npm:typescript@^7.0.2",
 		"typescript-eslint": "^8.74.0"
 	},
 	"dependencies": {

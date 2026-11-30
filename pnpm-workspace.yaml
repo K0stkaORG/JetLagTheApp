@@ -37,7 +37,7 @@ minimumReleaseAgeExclude:
 nodeLinker: hoisted
 
 patchedDependencies:
-  '@maplibre/maplibre-react-native@11.3.7': apps/mobile/patches/@maplibre__maplibre-react-native@11.3.7.patch
+  '@maplibre/maplibre-react-native@11.5.1': apps/mobile/patches/@maplibre__maplibre-react-native@11.5.1.patch
 
 supportedArchitectures:
   os:
