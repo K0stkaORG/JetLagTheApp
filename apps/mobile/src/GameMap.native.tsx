@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { GameMapProps } from "./GameMap";
 import MapCameraControls, { type AreaTarget } from "./MapCameraControls";
 import { areaBounds } from "./map-camera";
+import { visibleMapOverlays } from "./map-overlays";
 import { ONLINE_MAP_STYLE } from "./offline-map-plan";
 import { offlineMapStyle } from "./offline-maps";
 
@@ -19,6 +20,7 @@ export default function GameMap({
 	mode,
 	gameArea = plan?.area,
 	possibleArea,
+	overlayVisibility,
 	bottomOverlay = 0,
 	onCameraMessage,
 }: GameMapProps) {
@@ -39,6 +41,7 @@ export default function GameMap({
 	const compassPosition = { bottom: bottomOverlay + 12 + 48 + 8, right: 12 };
 	const gameBounds = useMemo(() => areaBounds(gameArea), [gameArea]);
 	const possibleBounds = useMemo(() => areaBounds(possibleArea), [possibleArea]);
+	const visible = visibleMapOverlays(overlayVisibility, Boolean(possibleBounds));
 	const areas: AreaTarget[] = [
 		...(gameBounds ? ["game" as const] : []),
 		...(possibleBounds ? ["possible" as const] : []),
@@ -205,7 +208,7 @@ export default function GameMap({
 							: { center: center ?? [0, 20], zoom: center ? 13 : 2 }
 					}
 				/>
-				{gameArea && (
+				{visible.gameArea && gameArea && (
 					<GeoJSONSource
 						id="game-area"
 						data={gameArea}>
@@ -219,7 +222,7 @@ export default function GameMap({
 						/>
 					</GeoJSONSource>
 				)}
-				{possibleBounds && possibleArea && (
+				{visible.possibleArea && possibleArea && (
 					<GeoJSONSource
 						id="possible-hiding-area"
 						data={possibleArea}>
@@ -254,27 +257,29 @@ export default function GameMap({
 						/>
 					</GeoJSONSource>
 				)}
-				<GeoJSONSource
-					id="players"
-					data={{
-						type: "FeatureCollection",
-						features: located.map((player) => ({
-							type: "Feature",
-							id: player.id,
-							geometry: player.position.cords,
-							properties: { nickname: player.nickname },
-						})),
-					}}>
-					<Layer
-						type="circle"
-						paint={{
-							"circle-radius": 7,
-							"circle-color": "#624be3",
-							"circle-stroke-width": 2,
-							"circle-stroke-color": "#fff",
-						}}
-					/>
-				</GeoJSONSource>
+				{visible.playerMarkers && (
+					<GeoJSONSource
+						id="players"
+						data={{
+							type: "FeatureCollection",
+							features: located.map((player) => ({
+								type: "Feature",
+								id: player.id,
+								geometry: player.position.cords,
+								properties: { nickname: player.nickname },
+							})),
+						}}>
+						<Layer
+							type="circle"
+							paint={{
+								"circle-radius": 7,
+								"circle-color": "#624be3",
+								"circle-stroke-width": 2,
+								"circle-stroke-color": "#fff",
+							}}
+						/>
+					</GeoJSONSource>
+				)}
 			</Map>
 			{mode === "full" && (
 				<MapCameraControls
