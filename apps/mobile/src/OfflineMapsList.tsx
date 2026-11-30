@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Action, colors, fonts } from "./Design";
+import { Action, fonts, themedStyles } from "./Design";
 import type { OfflineMapListItem } from "./offline-map-plan";
 import { listOfflineMaps, removeOfflineMap } from "./offline-maps";
 
@@ -16,6 +16,7 @@ export default function OfflineMapsList({
 	onRemoved: () => void;
 	onClose: () => void;
 }) {
+	const styles = useStyles();
 	const [items, setItems] = useState<OfflineMapListItem[] | null>(null);
 	const [loadError, setLoadError] = useState(false);
 	const [error, setError] = useState("");
@@ -117,12 +118,12 @@ export default function OfflineMapsList({
 	);
 }
 
-const styles = StyleSheet.create({
-	screen: { flex: 1, backgroundColor: "white" },
+const useStyles = themedStyles((colors) => ({
+	screen: { flex: 1, backgroundColor: colors.surface },
 	header: { padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
 	heading: { color: colors.ink, fontFamily: fonts.bold, fontSize: 24 },
 	list: { padding: 16, gap: 16 },
 	panel: { gap: 8 },
 	title: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
 	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
-});
+}));

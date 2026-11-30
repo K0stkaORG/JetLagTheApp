@@ -1,14 +1,16 @@
 import { distanceMeters, isPointValid, toPoint } from "@jetlag/shared-types";
 import { Camera, GeoJSONSource, Layer, Map, type CameraRef, type MapRef } from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
+import { useNetworkState } from "expo-network";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "./Design";
 import type { GameMapProps } from "./GameMap";
 import MapCameraControls, { type AreaTarget } from "./MapCameraControls";
 import { areaBounds } from "./map-camera";
 import { visibleMapOverlays } from "./map-overlays";
-import { ONLINE_MAP_STYLE } from "./offline-map-plan";
+import { basemapStyle, ONLINE_MAP_STYLE } from "./offline-map-plan";
 import { offlineMapStyle } from "./offline-maps";
 
 const locationMaxAge = 30_000;
@@ -24,7 +26,17 @@ export default function GameMap({
 	bottomOverlay = 0,
 	onCameraMessage,
 }: GameMapProps) {
-	const [failed, setFailed] = useState(false);
+	const { colors, isDark } = useTheme();
+	const { isConnected, isInternetReachable } = useNetworkState();
+	const baseStyle = offlineMapStyle ?? ONLINE_MAP_STYLE;
+	const preferredStyle = basemapStyle(baseStyle, isDark, isConnected === true && isInternetReachable !== false);
+	const [load, setLoad] = useState({ preferredStyle, failed: false, fallback: false });
+	if (load.preferredStyle !== preferredStyle) {
+		setLoad({ preferredStyle, failed: false, fallback: false });
+	}
+	const mapStyle = load.preferredStyle === preferredStyle && load.fallback ? baseStyle : preferredStyle;
+	const darkMap = mapStyle !== baseStyle;
+	const areaColor = darkMap ? "#b7a8ff" : "#624be3";
 	const [appState, setAppState] = useState(AppState.currentState);
 	const [permissionChecked, setPermissionChecked] = useState(false);
 	const [centered, setCentered] = useState(false);
@@ -158,7 +170,7 @@ export default function GameMap({
 	const [west, south, east, north] = plan?.bounds ?? [0, 0, 0, 0];
 
 	return (
-		<View style={mode ? styles.fill : styles.frame}>
+		<View style={[mode ? styles.fill : styles.frame, { backgroundColor: colors.map }]}>
 			<Map
 				ref={map}
 				compass={mode === "full"}
@@ -197,9 +209,15 @@ export default function GameMap({
 				doubleTapZoom={mode !== "card"}
 				touchPitch={mode !== "card"}
 				touchRotate={mode !== "card"}
-				mapStyle={offlineMapStyle ?? ONLINE_MAP_STYLE}
-				onDidFailLoadingMap={() => setFailed(true)}
-				onDidFinishLoadingMap={() => setFailed(false)}>
+				mapStyle={mapStyle}
+				onDidFailLoadingMap={() =>
+					setLoad({
+						preferredStyle,
+						fallback: mapStyle !== baseStyle || load.fallback,
+						failed: mapStyle === baseStyle,
+					})
+				}
+				onDidFinishLoadingMap={() => setLoad({ ...load, failed: false })}>
 				<Camera
 					ref={camera}
 					initialViewState={
@@ -214,11 +232,11 @@ export default function GameMap({
 						data={gameArea}>
 						<Layer
 							type="fill"
-							paint={{ "fill-color": "#624be3", "fill-opacity": 0.36 }}
+							paint={{ "fill-color": areaColor, "fill-opacity": darkMap ? 0.18 : 0.36 }}
 						/>
 						<Layer
 							type="line"
-							paint={{ "line-color": "#624be3", "line-width": 2 }}
+							paint={{ "line-color": areaColor, "line-width": 2 }}
 						/>
 					</GeoJSONSource>
 				)}
@@ -228,11 +246,11 @@ export default function GameMap({
 						data={possibleArea}>
 						<Layer
 							type="fill"
-							paint={{ "fill-color": "#e99e22", "fill-opacity": 0.35 }}
+							paint={{ "fill-color": "#e99e22", "fill-opacity": darkMap ? 0.18 : 0.35 }}
 						/>
 						<Layer
 							type="line"
-							paint={{ "line-color": "#995600", "line-width": 2 }}
+							paint={{ "line-color": darkMap ? "#ffd078" : "#995600", "line-width": 2 }}
 						/>
 					</GeoJSONSource>
 				)}
@@ -253,7 +271,7 @@ export default function GameMap({
 						}}>
 						<Layer
 							type="line"
-							paint={{ "line-color": "#624be3", "line-width": 2, "line-dasharray": [3, 3] }}
+							paint={{ "line-color": areaColor, "line-width": 2, "line-dasharray": [3, 3] }}
 						/>
 					</GeoJSONSource>
 				)}
@@ -291,7 +309,7 @@ export default function GameMap({
 					onSelect={(target) => (target === "location" ? void locate("center") : fit(target))}
 				/>
 			)}
-			{failed && <Text style={styles.message}>Could not load the map.</Text>}
+			{load.failed && <Text style={styles.message}>Could not load the map.</Text>}
 		</View>
 	);
 }

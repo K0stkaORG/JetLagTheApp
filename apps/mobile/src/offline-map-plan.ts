@@ -93,3 +93,9 @@ export type OfflineMapListItem = {
 	status: OfflineMapInfo["status"];
 	updateStatus?: "Downloading" | "Incomplete";
 };
+
+export function basemapStyle(baseStyle: string, dark: boolean, connected: boolean) {
+	return dark && connected && baseStyle === ONLINE_MAP_STYLE
+		? "https://tiles.openfreemap.org/styles/dark"
+		: baseStyle;
+}

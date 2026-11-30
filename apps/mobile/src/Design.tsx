@@ -1,14 +1,47 @@
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View, type ViewStyle } from "react-native";
 
-export const colors = {
+const light = {
 	background: "#f0f0f0",
 	purple: "#624be3",
 	ink: "#171717",
 	muted: "#474747",
 	error: "#a42735",
+	surface: "#ffffff",
+	border: "#c4c4c4",
+	subtle: "#656565",
+	placeholder: "#767676",
+	map: "#e9e6dd",
+	accent: "#624be3",
 };
+
+const dark: typeof light = {
+	background: "#15151c",
+	purple: "#624be3",
+	ink: "#f5f3fa",
+	muted: "#d5d0e1",
+	error: "#ffadb7",
+	surface: "#24232f",
+	border: "#807b91",
+	subtle: "#c4bed3",
+	placeholder: "#bcb6ca",
+	map: "#1b1b24",
+	accent: "#b7a8ff",
+};
+
+export function useTheme() {
+	const isDark = useColorScheme() === "dark";
+	return { isDark, colors: isDark ? dark : light };
+}
+
+export function themedStyles<T extends StyleSheet.NamedStyles<T>>(create: (colors: typeof light) => T) {
+	const lightStyles = StyleSheet.create(create(light));
+	const darkStyles = StyleSheet.create(create(dark));
+	return function useStyles() {
+		return useTheme().isDark ? darkStyles : lightStyles;
+	};
+}
 
 export const fonts = { light: "Nunito-Light", bold: "Nunito-ExtraBold" };
 export const logo = require("../assets/images/splash-icon.png");
@@ -16,6 +49,7 @@ export const underline = require("../assets/images/underline.svg");
 
 export function BrandBackground({ lobby = false }: { lobby?: boolean }) {
 	const { width } = useWindowDimensions();
+	const { isDark } = useTheme();
 	const scale = Math.min(width / 412, 1.25);
 	const topWidth = 327.422 * scale;
 	const topHeight = 626.747 * scale;
@@ -25,7 +59,7 @@ export function BrandBackground({ lobby = false }: { lobby?: boolean }) {
 	return (
 		<View
 			pointerEvents="none"
-			style={StyleSheet.absoluteFill}>
+			style={[StyleSheet.absoluteFill, isDark && { opacity: 0.22 }]}>
 			<Image
 				source={require("../assets/images/wave-top.svg")}
 				style={{
@@ -64,6 +98,7 @@ export function Action({
 	variant = "secondary",
 	icon,
 	iconSize = 24,
+	iconTint,
 	style,
 }: {
 	title: string;
@@ -73,8 +108,11 @@ export function Action({
 	variant?: "primary" | "secondary" | "back" | "icon";
 	icon?: number;
 	iconSize?: number;
+	iconTint?: string;
 	style?: ViewStyle;
 }) {
+	const styles = useStyles();
+	const { colors, isDark } = useTheme();
 	return (
 		<Pressable
 			accessibilityRole="button"
@@ -87,6 +125,7 @@ export function Action({
 				<Image
 					source={icon}
 					style={{ width: iconSize, height: iconSize }}
+					tintColor={iconTint ?? (isDark && variant === "back" ? colors.ink : undefined)}
 				/>
 			) : null}
 			{variant !== "icon" && (
@@ -110,6 +149,7 @@ export function Action({
 }
 
 export function Badge({ icon, children }: { icon: "players" | "clock"; children: ReactNode }) {
+	const styles = useStyles();
 	return (
 		<View style={styles.badge}>
 			<Image
@@ -129,7 +169,7 @@ export function gameClock(milliseconds: number) {
 	return `${Math.floor(seconds / 3600)}:${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
 	action: {
 		flexDirection: "row",
 		alignItems: "center",
@@ -147,8 +187,8 @@ const styles = StyleSheet.create({
 		borderRadius: 9,
 		transform: [{ rotate: "-4.3deg" }],
 	},
-	secondary: { paddingHorizontal: 14, backgroundColor: "white", borderRadius: 22 },
-	back: { paddingHorizontal: 9, backgroundColor: "white", borderRadius: 22 },
+	secondary: { paddingHorizontal: 14, backgroundColor: colors.surface, borderRadius: 22 },
+	back: { paddingHorizontal: 9, backgroundColor: colors.surface, borderRadius: 22 },
 	icon: { width: 46 },
 	dimmed: { opacity: 0.55 },
 	actionText: { color: colors.muted, fontFamily: fonts.light, fontSize: 19, textDecorationLine: "underline" },
@@ -164,4 +204,4 @@ const styles = StyleSheet.create({
 		paddingVertical: 3,
 	},
 	badgeText: { fontFamily: fonts.light, color: "white", fontSize: 16 },
-});
+}));
