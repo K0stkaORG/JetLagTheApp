@@ -1,0 +1,269 @@
+<!-- Throwaway prototype. Can a player recenter quickly and still choose either area in one gesture? -->
+<div id="camera-gesture-prototype">
+  <div class="map-stage" data-view="exploring" aria-label="Interactive game map mockup">
+    <svg class="map-art" viewBox="0 0 400 440" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <pattern id="mock-streets" width="56" height="47" patternUnits="userSpaceOnUse" patternTransform="rotate(-18)">
+          <rect width="56" height="47" class="ground"/>
+          <path d="M0 2H56M2 0V47 M30 2v22H56 M2 34h28v13" class="street"/>
+          <path d="M8 9h15v17H8z M35 8h14v9H35z M35 29h15v11H35z" class="blocks"/>
+        </pattern>
+        <pattern id="mock-hatching" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(36)">
+          <path d="M0 0v7" stroke="#6250c2" opacity=".3" stroke-width="2"/>
+        </pattern>
+      </defs>
+      <rect width="400" height="440" class="ground"/>
+      <g class="map-camera">
+        <rect x="-400" y="-440" width="1200" height="1320" fill="url(#mock-streets)"/>
+        <path d="M-90 88C15 86 58 118 98 111S160 54 240 66s76 74 142 82l92 4M-70 349c124-20 142-61 215-63s164 45 255-27l85-54" class="road-edge"/>
+        <path d="M-90 88C15 86 58 118 98 111S160 54 240 66s76 74 142 82l92 4M-70 349c124-20 142-61 215-63s164 45 255-27l85-54" class="road"/>
+        <path d="M-140 366C-8 487 36 275 99 266S198 292 239 238s42-81 83-84 86 67 164-9 91-99 123-70" class="river"/>
+        <path d="M22 147 103 87 194 105 244 73 349 118 373 224 315 330 190 365 109 333 63 348 30 256Z" class="game-area"/>
+        <path d="M184 161 228 133 300 161 322 208 281 258 221 245 196 214Z" class="possible-area"/>
+        <path d="M184 161 228 133 300 161 322 208 281 258 221 245 196 214Z" fill="url(#mock-hatching)"/>
+        <circle cx="130" cy="239" r="23" class="accuracy"/>
+        <circle cx="130" cy="239" r="8" class="location-dot"/>
+      </g>
+    </svg>
+
+    <div class="top-bar">
+      <button type="button" class="round menu-button" aria-expanded="false" aria-controls="mock-game-menu" aria-label="Game menu">☰</button>
+      <span class="badge clock" aria-label="Game time 12 minutes 34 seconds">◷&nbsp; 12:34</span>
+    </div>
+
+    <div class="game-menu" id="mock-game-menu" hidden>
+      <button type="button" data-command="offline">Offline map</button>
+      <button type="button" data-command="debug">Debug</button>
+    </div>
+
+    <span class="badge view-name" aria-live="polite">Exploring</span>
+    <div class="camera-controls">
+      <button type="button" class="round compass" aria-label="Reset map to north" title="Reset map to north"><span aria-hidden="true">▲</span></button>
+      <span class="badge target-name" hidden></span>
+      <div class="camera-pill">
+        <div class="pill-options" id="mock-camera-targets" role="group" aria-label="Camera targets">
+          <button type="button" class="area-target" data-target="game" aria-label="Game area" disabled><span class="frame-icon" aria-hidden="true"></span></button>
+          <button type="button" class="area-target" data-target="possible" aria-label="Possible hiding area" disabled><span class="diamond-icon" aria-hidden="true"></span></button>
+          <button type="button" class="locate" data-target="me" aria-label="Center on my location" aria-expanded="false" aria-controls="mock-camera-targets" title="Tap to center. Hold to reveal camera targets."><span class="crosshair-icon" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="demo-footer">
+    <span>Hold to reveal all targets. Slide to an icon and release.</span>
+    <button type="button" class="try-targets" aria-controls="mock-camera-targets">Show targets</button>
+  </div>
+</div>
+<style>
+  #camera-gesture-prototype { max-width: 442px; margin-inline: auto; font: 500 14px/1.35 "Nunito", system-ui, sans-serif; }
+  #camera-gesture-prototype [hidden] { display: none !important; }
+  #camera-gesture-prototype .map-stage { --ink: #272141; --paper: #fff; --accent: #5a43d4; position: relative; isolation: isolate; height: 405px; overflow: hidden; border-radius: 23px; background: #e9ede3; color: var(--ink); }
+  #camera-gesture-prototype .map-art { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #camera-gesture-prototype .ground { fill: #e9ede3; }
+  #camera-gesture-prototype .street { fill: none; stroke: #faf9f4; stroke-width: 4; }
+  #camera-gesture-prototype .blocks { fill: #dadfd5; }
+  #camera-gesture-prototype .road-edge { fill: none; stroke: #e3d3b1; stroke-width: 11; }
+  #camera-gesture-prototype .road { fill: none; stroke: #fff5d8; stroke-width: 8; }
+  #camera-gesture-prototype .river { fill: none; stroke: #a7cbd8; stroke-width: 34; }
+  #camera-gesture-prototype .game-area { fill: #856df5; fill-opacity: .15; stroke: #7863d2; stroke-width: 1.8; }
+  #camera-gesture-prototype .possible-area { fill: #856df5; fill-opacity: .25; stroke: #5a43d4; stroke-width: 2; }
+  #camera-gesture-prototype .accuracy { fill: #3875df; fill-opacity: .16; }
+  #camera-gesture-prototype .location-dot { fill: #245ee0; stroke: white; stroke-width: 3; }
+  #camera-gesture-prototype .map-camera { transform-origin: 200px 220px; transform: rotate(-12deg) translate(-18px, 8px) scale(1.08); transition: transform 280ms ease-out; }
+  #camera-gesture-prototype [data-view="me"] .map-camera { transform: translate(113px, -31px) scale(1.62); }
+  #camera-gesture-prototype [data-view="possible"] .map-camera { transform: translate(-93px, 45px) scale(1.55); }
+  #camera-gesture-prototype [data-view="game"] .map-camera { transform: scale(.83); }
+  #camera-gesture-prototype .top-bar { position: absolute; inset: 12px 12px auto; display: flex; align-items: center; justify-content: space-between; }
+  #camera-gesture-prototype button { font: inherit; color: inherit; cursor: pointer; }
+  #camera-gesture-prototype .round, #camera-gesture-prototype .badge, #camera-gesture-prototype .game-menu { background: var(--paper); box-shadow: 0 2px 8px #26203b2b; }
+  #camera-gesture-prototype .round { display: grid; place-items: center; width: 46px; height: 46px; border: none; border-radius: 50%; font-size: 23px; padding: 0; flex: none; }
+  #camera-gesture-prototype .badge { padding: 7px 11px; border-radius: 18px; font-weight: 700; }
+  #camera-gesture-prototype .view-name { position: absolute; left: 12px; top: 67px; max-width: calc(100% - 24px); }
+  #camera-gesture-prototype .camera-controls { position: absolute; right: 12px; bottom: 14px; display: flex; align-items: center; gap: 6px; }
+  #camera-gesture-prototype .compass { position: absolute; right: 0; bottom: 58px; font-size: 18px; }
+  #camera-gesture-prototype .compass span { color: var(--accent); transform: rotate(24deg); }
+  #camera-gesture-prototype [data-north] .compass span { transform: none; }
+  #camera-gesture-prototype [data-north][data-view="exploring"] .map-camera { transform: translate(-18px, 8px) scale(1.08); }
+  #camera-gesture-prototype .camera-pill { --slot: 52px; position: relative; height: var(--slot); width: var(--pill-width, var(--slot)); background: var(--accent); color: white; border-radius: 999px; overflow: hidden; box-shadow: 0 3px 10px #26203b44; transition: width 160ms cubic-bezier(.22,.8,.3,1); }
+  #camera-gesture-prototype .camera-pill[data-dragging] { transition: none; }
+  #camera-gesture-prototype .pill-options { position: absolute; right: 0; display: flex; align-items: center; height: 100%; }
+  #camera-gesture-prototype .pill-options button { position: relative; display: grid; place-items: center; padding: 0; width: var(--slot); height: var(--slot); border: 0; border-radius: 50%; background: transparent; color: inherit; touch-action: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #camera-gesture-prototype .pill-options button::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: transparent; }
+  #camera-gesture-prototype .pill-options button[data-highlighted]::before { background: #ffffff38; }
+  #camera-gesture-prototype .pill-options button:focus-visible { outline: 2px solid white; outline-offset: -5px; }
+  #camera-gesture-prototype .pill-options button span { position: relative; display: block; box-sizing: border-box; }
+  #camera-gesture-prototype .crosshair-icon { width: 15px; height: 15px; border: 1.7px solid currentColor; border-radius: 50%; }
+  #camera-gesture-prototype .crosshair-icon::before, #camera-gesture-prototype .crosshair-icon::after { content: ""; position: absolute; top: 50%; left: 50%; width: 21px; height: 1.7px; background: currentColor; transform: translate(-50%, -50%); border-radius: 2px; }
+  #camera-gesture-prototype .crosshair-icon::after { transform: translate(-50%, -50%) rotate(90deg); }
+  #camera-gesture-prototype .diamond-icon { width: 15px; height: 15px; border: 1.7px solid currentColor; border-radius: 3px; transform: rotate(45deg); }
+  #camera-gesture-prototype .diamond-icon::before { content: ""; position: absolute; inset: 3px; border-radius: 1px; background: currentColor; }
+  #camera-gesture-prototype .frame-icon { width: 20px; height: 20px; background: linear-gradient(currentColor 0 0) left top / 7px 2px, linear-gradient(currentColor 0 0) left top / 2px 7px, linear-gradient(currentColor 0 0) right top / 7px 2px, linear-gradient(currentColor 0 0) right top / 2px 7px, linear-gradient(currentColor 0 0) left bottom / 7px 2px, linear-gradient(currentColor 0 0) left bottom / 2px 7px, linear-gradient(currentColor 0 0) right bottom / 7px 2px, linear-gradient(currentColor 0 0) right bottom / 2px 7px; background-repeat: no-repeat; }
+  #camera-gesture-prototype .target-name { position: absolute; right: 54px; bottom: 58px; white-space: nowrap; pointer-events: none; }
+  #camera-gesture-prototype .game-menu { position: absolute; z-index: 2; left: 12px; top: 65px; display: grid; border-radius: 14px; padding: 4px; }
+  #camera-gesture-prototype .game-menu button { background: transparent; text-align: left; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; }
+  #camera-gesture-prototype .game-menu button:hover { background: #eae6fa; }
+  #camera-gesture-prototype .demo-footer { display: flex; gap: 6px 12px; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-top: 7px; }
+  #camera-gesture-prototype .try-targets { background: transparent; border: 0; min-height: 44px; padding: 0 3px; text-decoration: underline; }
+  @media (prefers-reduced-motion: reduce) { #camera-gesture-prototype .map-camera, #camera-gesture-prototype .camera-pill { transition: none; } }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById("camera-gesture-prototype");
+    const stage = root.querySelector(".map-stage");
+    const map = root.querySelector(".map-art");
+    const label = root.querySelector(".view-name");
+    const locate = root.querySelector(".locate");
+    const pill = root.querySelector(".camera-pill");
+    const options = root.querySelector(".pill-options");
+    const targets = Array.from(options.querySelectorAll("button"));
+    const targetName = root.querySelector(".target-name");
+    const menu = root.querySelector(".game-menu");
+    const menuButton = root.querySelector(".menu-button");
+    const labels = { exploring: "Exploring", me: "My location", possible: "Possible hiding area", game: "Game area" };
+    let hold;
+    let pointer = null;
+    let expanded = false;
+    let mapStart;
+
+    function highlight(target) {
+      targets.forEach(button => button.toggleAttribute("data-highlighted", button === target));
+      targetName.hidden = !target;
+      targetName.textContent = target ? labels[target.dataset.target] : "";
+    }
+
+    function setPillWidth(width) {
+      pill.style.setProperty("--pill-width", width + "px");
+    }
+
+    function syncLocateIcon() {
+      const next = expanded || stage.dataset.view !== "me" ? "me" : "possible";
+      locate.setAttribute("aria-label", "Center on " + labels[next].toLowerCase());
+      locate.firstElementChild.className = next === "me" ? "crosshair-icon" : "diamond-icon";
+    }
+
+    function showTargets(open) {
+      expanded = open;
+      targets.slice(0, -1).forEach(button => { button.disabled = !open; });
+      pill.removeAttribute("data-dragging");
+      setPillWidth(open ? options.offsetWidth : locate.offsetWidth);
+      locate.setAttribute("aria-expanded", String(open));
+      syncLocateIcon();
+      highlight();
+    }
+
+    function focusOn(view) {
+      stage.dataset.view = view;
+      label.textContent = labels[view];
+      showTargets(false);
+    }
+
+    function tapLocate() {
+      focusOn(stage.dataset.view === "me" ? "possible" : "me");
+    }
+
+    function targetAt(x, y) {
+      const visible = pill.getBoundingClientRect();
+      if (x < visible.left || x >= visible.right || y < visible.top || y >= visible.bottom) return;
+      return targets.find(button => {
+        const box = button.getBoundingClientRect();
+        return x >= box.left && x < box.right;
+      });
+    }
+
+    locate.addEventListener("contextmenu", event => event.preventDefault());
+    locate.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || pointer !== null) return;
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, held: false, dragging: false };
+      locate.setPointerCapture(event.pointerId);
+      hold = setTimeout(() => {
+        pointer.held = true;
+        showTargets(true);
+      }, 260);
+    });
+    locate.addEventListener("pointermove", event => {
+      if (event.pointerId !== pointer?.id) return;
+      const left = pointer.x - event.clientX;
+      if (!pointer.dragging) {
+        if (left < 7 || left < Math.abs(pointer.y - event.clientY)) return;
+        clearTimeout(hold);
+        pointer.dragging = true;
+        showTargets(true);
+        pill.setAttribute("data-dragging", "");
+      }
+      if (!pointer.held) {
+        const base = locate.offsetWidth;
+        setPillWidth(Math.min(options.offsetWidth, base + Math.max(0, left) * 1.7));
+      }
+      highlight(targetAt(event.clientX, event.clientY));
+    });
+    locate.addEventListener("pointerup", event => {
+      if (event.pointerId !== pointer?.id) return;
+      clearTimeout(hold);
+      const { dragging, held, x, y } = pointer;
+      pointer = null;
+      if (dragging) {
+        const target = targetAt(event.clientX, event.clientY);
+        if (target) focusOn(target.dataset.target);
+        else showTargets(false);
+      } else if (Math.hypot(event.clientX - x, event.clientY - y) < 10) {
+        if (held) showTargets(true);
+        else if (expanded) focusOn("me");
+        else tapLocate();
+      } else {
+        showTargets(false);
+      }
+    });
+    locate.addEventListener("pointercancel", () => {
+      clearTimeout(hold);
+      pointer = null;
+      showTargets(false);
+    });
+    locate.addEventListener("click", event => {
+      if (event.detail !== 0 || event.pointerType) return;
+      if (expanded) focusOn("me");
+      else tapLocate();
+    });
+    locate.addEventListener("keydown", event => {
+      if (!["ArrowLeft", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      showTargets(true);
+      targets[1].focus();
+    });
+    targets.slice(0, -1).forEach(button => {
+      button.addEventListener("click", () => { focusOn(button.dataset.target); locate.focus(); });
+      button.addEventListener("focus", () => highlight(button));
+      button.addEventListener("blur", () => { if (!pointer) highlight(); });
+      button.addEventListener("pointerenter", () => { if (!pointer) highlight(button); });
+      button.addEventListener("pointerleave", () => { if (!pointer && document.activeElement !== button) highlight(); });
+    });
+    root.querySelector(".try-targets").addEventListener("click", () => showTargets(!expanded));
+    root.querySelector(".compass").addEventListener("click", () => stage.setAttribute("data-north", ""));
+    map.addEventListener("pointerdown", event => {
+      mapStart = [event.clientX, event.clientY];
+      map.setPointerCapture(event.pointerId);
+      showTargets(false);
+    });
+    map.addEventListener("pointerup", event => {
+      if (mapStart && Math.hypot(event.clientX - mapStart[0], event.clientY - mapStart[1]) > 8) focusOn("exploring");
+      mapStart = null;
+    });
+    map.addEventListener("pointercancel", () => { mapStart = null; });
+    function toggleMenu(open) {
+      menu.hidden = !open;
+      menuButton.setAttribute("aria-expanded", String(open));
+    }
+    menuButton.addEventListener("click", () => toggleMenu(menu.hidden));
+    menu.addEventListener("click", event => {
+      const command = event.target.dataset.command;
+      if (!command) return;
+      toggleMenu(false);
+      label.textContent = command === "debug" ? "Debug · demo only" : "Offline map · demo only";
+    });
+    root.addEventListener("keydown", event => {
+      if (event.key !== "Escape") return;
+      showTargets(false);
+      toggleMenu(false);
+      locate.focus();
+    });
+  })();
+</script>
