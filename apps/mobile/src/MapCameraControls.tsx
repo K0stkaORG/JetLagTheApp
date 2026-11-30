@@ -72,11 +72,19 @@ export default function MapCameraControls({
 		visible: number;
 	}>(null);
 	const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
-	useEffect(() => () => clearTimeout(hold.current), []);
+	const expansionFrame = useRef<number>(undefined);
+	useEffect(
+		() => () => {
+			clearTimeout(hold.current);
+			if (expansionFrame.current !== undefined) cancelAnimationFrame(expansionFrame.current);
+		},
+		[],
+	);
 
 	function close() {
 		clearTimeout(hold.current);
 		gesture.current = null;
+		if (expansionFrame.current !== undefined) cancelAnimationFrame(expansionFrame.current);
 		setWidth(0);
 		setHighlight(undefined);
 	}
@@ -87,6 +95,7 @@ export default function MapCameraControls({
 	}
 
 	function start(event: GestureResponderEvent) {
+		if (expansionFrame.current !== undefined) cancelAnimationFrame(expansionFrame.current);
 		const { pageX, pageY, locationX, locationY } = event.nativeEvent;
 		const touch = {
 			x: pageX,
@@ -95,14 +104,22 @@ export default function MapCameraControls({
 			top: pageY - locationY,
 			dragging: false,
 			held: false,
-			wasOpen: width === fullWidth,
+			wasOpen: width > size,
 			visible: Math.max(size, width),
 		};
 		gesture.current = touch;
 		hold.current = setTimeout(() => {
 			touch.held = true;
-			touch.visible = fullWidth;
-			setWidth(fullWidth);
+			const initialWidth = touch.visible;
+			let startedAt: number | undefined;
+			const expand = (timestamp: number) => {
+				startedAt ??= timestamp;
+				const progress = Math.min(1, (timestamp - startedAt) / 160);
+				touch.visible = initialWidth + (fullWidth - initialWidth) * (1 - (1 - progress) ** 3);
+				setWidth(touch.visible);
+				expansionFrame.current = progress < 1 ? requestAnimationFrame(expand) : undefined;
+			};
+			expansionFrame.current = requestAnimationFrame(expand);
 		}, 260);
 	}
 

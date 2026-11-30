@@ -65,7 +65,7 @@ export default function GameMap({
 		try {
 			const permission = await Location.requestForegroundPermissionsAsync();
 			if (!permission.granted) throw new Error("Allow location access to center on your device.");
-			const { coords } = await Location.getCurrentPositionAsync();
+			const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
 			const location = toPoint([coords.longitude, coords.latitude]);
 			const view = await map.current?.getViewState();
 			if (cameraAction.current !== action || !view || !camera.current) return;
