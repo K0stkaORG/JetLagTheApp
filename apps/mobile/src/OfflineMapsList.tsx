@@ -1,33 +1,38 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { ActivityIndicator, Modal, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Action, fonts, themedStyles } from "./Design";
 import type { OfflineMapListItem } from "./offline-map-plan";
-import { listOfflineMaps, offlineMapsSupported, removeOfflineMap } from "./offline-maps";
+import { listOfflineMaps, removeOfflineMap } from "./offline-maps";
 
 export default function OfflineMapsList({
 	server,
 	nickname,
 	onRemoved,
+	onClose,
 }: {
 	server: string;
 	nickname: string;
 	onRemoved: () => void;
+	onClose: () => void;
 }) {
 	const styles = useStyles();
-	const [open, setOpen] = useState(false);
 	const [items, setItems] = useState<OfflineMapListItem[] | null>(null);
+	const [loadError, setLoadError] = useState(false);
 	const [error, setError] = useState("");
 	const [removing, setRemoving] = useState<string | null>(null);
 	useEffect(() => {
-		if (!open) return;
 		let active = true;
 		let timer: ReturnType<typeof setTimeout>;
 		const refresh = async () => {
 			try {
 				const list = await listOfflineMaps({ server, nickname });
-				if (active) setItems(list);
+				if (active) {
+					setItems(list);
+					setLoadError(false);
+				}
 			} catch {
-				if (active) setError("Could not load offline maps.");
+				if (active) setLoadError(true);
 			} finally {
 				if (active) timer = setTimeout(refresh, 1500);
 			}
@@ -37,9 +42,8 @@ export default function OfflineMapsList({
 			active = false;
 			clearTimeout(timer);
 		};
-	}, [open, server, nickname]);
+	}, [server, nickname]);
 
-	if (!offlineMapsSupported) return null;
 	const remove = async (id: string) => {
 		setError("");
 		setRemoving(id);
@@ -54,13 +58,31 @@ export default function OfflineMapsList({
 		}
 	};
 	return (
-		<View style={styles.panel}>
-			<Action
-				title={open ? "Hide saved maps" : "Manage offline maps"}
-				onPress={() => setOpen(!open)}
-			/>
-			{open && (
-				<>
+		<Modal
+			animationType="slide"
+			onRequestClose={onClose}>
+			<SafeAreaView style={styles.screen}>
+				<View style={styles.header}>
+					<Text
+						accessibilityRole="header"
+						style={styles.heading}>
+						Saved maps
+					</Text>
+					<Action
+						title="Close"
+						accessibilityLabel="Close saved maps"
+						onPress={onClose}
+					/>
+				</View>
+				<ScrollView contentContainerStyle={styles.list}>
+					{items === null && !loadError && <ActivityIndicator accessibilityLabel="Loading saved maps" />}
+					{loadError && (
+						<Text
+							accessibilityRole="alert"
+							style={styles.caption}>
+							Could not load offline maps.
+						</Text>
+					)}
 					{items?.length === 0 && <Text style={styles.caption}>No offline maps for this account.</Text>}
 					{items?.map((item) => (
 						<View
@@ -90,13 +112,17 @@ export default function OfflineMapsList({
 							{error}
 						</Text>
 					) : null}
-				</>
-			)}
-		</View>
+				</ScrollView>
+			</SafeAreaView>
+		</Modal>
 	);
 }
 
 const useStyles = themedStyles((colors) => ({
+	screen: { flex: 1, backgroundColor: colors.surface },
+	header: { padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+	heading: { color: colors.ink, fontFamily: fonts.bold, fontSize: 24 },
+	list: { padding: 16, gap: 16 },
 	panel: { gap: 8 },
 	title: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
 	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },

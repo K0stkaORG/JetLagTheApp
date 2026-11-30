@@ -52,6 +52,7 @@ export default function GameScreen({
 	const session = useRef<ReturnType<typeof openGameSession> | null>(null);
 	const [backgroundStatus, setBackgroundStatus] = useState("Location sharing is limited to when JetLag is open.");
 	const requestBackground = useRef<() => void>(undefined);
+	const [offlineStatus, setOfflineStatus] = useState("Not downloaded");
 	const [mapPlan, setMapPlan] = useState<MapPlan | null>(null);
 	const [gameArea, setGameArea] = useState<Polygon | null>(null);
 	const [bottomOverlay, setBottomOverlay] = useState(0);
@@ -291,7 +292,14 @@ export default function GameScreen({
 								</>
 							)}
 							<Action
-								title="Offline map"
+								title={
+									offlineStatus === "Not downloaded"
+										? "Offline map"
+										: `Offline map · ${offlineStatus === "Ready offline" ? "✓" : offlineStatus}`
+								}
+								accessibilityLabel={
+									offlineStatus === "Not downloaded" ? "Offline map" : `Offline map, ${offlineStatus}`
+								}
 								onPress={() => setPanel("offline")}
 							/>
 							<Action
@@ -406,7 +414,7 @@ export default function GameScreen({
 									datasetId={game.datasetId}
 									onPlan={setMapPlan}
 									onArea={setGameArea}
-									preview={!snapshot}
+									onStatus={setOfflineStatus}
 									loadArea
 									open={panel === "offline"}
 								/>

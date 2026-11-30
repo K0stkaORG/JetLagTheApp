@@ -22,6 +22,19 @@ export type OfflineMapInfo = {
 	version?: number;
 };
 
+export function offlineMapStatus(info: OfflineMapInfo, version: number | undefined, plan: MapPlan | null) {
+	if (info.status !== "Ready offline" || version === undefined) return info.status;
+	const saved = info.plan;
+	return version === info.version &&
+		plan &&
+		saved &&
+		plan.minZoom === saved.minZoom &&
+		plan.maxZoom === saved.maxZoom &&
+		plan.bounds.every((coordinate, index) => coordinate === saved.bounds[index])
+		? "Ready offline"
+		: "Incomplete";
+}
+
 export function datasetGameArea(dataset: GetDatasetResponse): Polygon | null {
 	const data = dataset.data;
 	if (!data || typeof data !== "object" || !("gameArea" in data)) return null;
