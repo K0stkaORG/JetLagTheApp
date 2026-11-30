@@ -1,14 +1,55 @@
 import type { LobbyListResponse } from "@jetlag/shared-types";
 import { Image } from "expo-image";
-import { useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+	ActivityIndicator,
+	AppState,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	Text,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { Action, Badge, colors, fonts, gameClock, logo, underline } from "./Design";
 import GameMap from "./GameMap";
 import OfflineMapDownload from "./OfflineMapDownload";
 import OfflineMapsList from "./OfflineMapsList";
+import { lobbyClock } from "./lobby-clock";
+
+export type LobbySelection = { id: number };
+export type LobbySample = {
+	games: LobbyListResponse;
+	receivedAt: number;
+	selection?: LobbySelection;
+};
+
+function LobbyClock({
+	game,
+	receivedAt,
+	highlighted,
+}: {
+	game: LobbyListResponse[number];
+	receivedAt: number;
+	highlighted: boolean;
+}) {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		if (game.phase !== "in-progress" && game.phase !== "not-started") return;
+		const timer = setInterval(() => setNow(Date.now()), 250);
+		return () => clearInterval(timer);
+	}, [game.phase]);
+
+	const time = gameClock(lobbyClock(game, receivedAt, Math.max(now, receivedAt)));
+	return (
+		<View style={highlighted ? styles.freshClock : undefined}>
+			<Badge icon="clock">{game.phase === "not-started" ? `Starts in ${time}` : time}</Badge>
+		</View>
+	);
+}
 
 export default function Lobby({
-	games,
+	sample,
 	server,
 	nickname,
 	token,
@@ -19,7 +60,7 @@ export default function Lobby({
 	onRefresh,
 	onSignOut,
 }: {
-	games: LobbyListResponse | null;
+	sample: LobbySample | null;
 	server: string;
 	nickname: string;
 	token: string;
@@ -27,22 +68,74 @@ export default function Lobby({
 	error: string;
 	notice: string;
 	onJoin: (game: LobbyListResponse[number]) => void;
-	onRefresh: () => void;
+	onRefresh: (selection?: LobbySelection) => void;
 	onSignOut: () => void;
 }) {
 	const { width } = useWindowDimensions();
 	const cardWidth = Math.min(356, width - 48);
 	const carousel = useRef<ScrollView>(null);
-	const [page, setPage] = useState(0);
+	const draggingPager = useRef<string | null>(null);
+	const games = sample?.games;
+	const [selection, setSelection] = useState<LobbySelection | null>(() => (games?.[0] ? { id: games[0].id } : null));
+	const [expiredHighlight, setExpiredHighlight] = useState<LobbySelection>();
+	const pending = useRef<LobbySelection | null>(null);
+	const [foregroundRefresh, setForegroundRefresh] = useState(0);
+	const handledForeground = useRef(0);
 	const [mapRevision, setMapRevision] = useState(0);
-	const active = Math.min(page, (games?.length ?? 1) - 1);
+	const active = Math.max(0, games?.findIndex(({ id }) => id === selection?.id) ?? 0);
+	const activeId = games?.[active]?.id;
+	const refresh = useRef(onRefresh);
+	useEffect(() => {
+		refresh.current = onRefresh;
+	}, [onRefresh]);
 
-	// Remount the pager when a refresh changes its pages or the available width.
+	// Keep a pending selection until the preceding request finishes.
+	useEffect(() => {
+		if (busy) return;
+		const next = pending.current;
+		pending.current = null;
+		const returned = foregroundRefresh !== handledForeground.current;
+		handledForeground.current = foregroundRefresh;
+		if (next && next.id === activeId) refresh.current(next);
+		else if (returned) refresh.current();
+	}, [activeId, busy, foregroundRefresh, selection]);
+
+	useEffect(() => {
+		const subscription = AppState.addEventListener("change", (state) => {
+			if (state === "active") setForegroundRefresh((count) => count + 1);
+		});
+		const timer = setInterval(() => {
+			if (AppState.currentState === "active") refresh.current();
+		}, 15_000);
+		return () => {
+			subscription.remove();
+			clearInterval(timer);
+		};
+	}, []);
+
+	const highlight =
+		sample?.selection === selection && selection?.id === activeId && selection !== expiredHighlight
+			? selection
+			: null;
+	useEffect(() => {
+		if (!highlight) return;
+		const timer = setTimeout(() => setExpiredHighlight(highlight), 950);
+		return () => clearTimeout(timer);
+	}, [highlight]);
+
 	const pagerKey = JSON.stringify([cardWidth, games?.map(({ id }) => id)]);
 	const [previousPagerKey, setPreviousPagerKey] = useState(pagerKey);
 	if (previousPagerKey !== pagerKey) {
 		setPreviousPagerKey(pagerKey);
-		setPage(0);
+		if (selection?.id !== activeId) setSelection(activeId === undefined ? null : { id: activeId });
+	}
+
+	function select(index: number) {
+		const game = games?.[index];
+		if (!game || game.id === activeId) return;
+		const next = { id: game.id };
+		pending.current = next;
+		setSelection(next);
 	}
 
 	return (
@@ -69,7 +162,7 @@ export default function Lobby({
 				</View>
 			</View>
 			{notice ? <Text style={styles.message}>{notice}</Text> : null}
-			{games?.length ? (
+			{sample && games?.length ? (
 				<>
 					<ScrollView
 						key={pagerKey}
@@ -77,8 +170,20 @@ export default function Lobby({
 						horizontal
 						pagingEnabled
 						showsHorizontalScrollIndicator={false}
-						onScroll={(event) => setPage(Math.round(event.nativeEvent.contentOffset.x / cardWidth))}
-						scrollEventThrottle={32}>
+						contentOffset={{ x: active * cardWidth, y: 0 }}
+						onMomentumScrollEnd={(event) =>
+							select(Math.round(event.nativeEvent.contentOffset.x / cardWidth))
+						}
+						onScrollEndDrag={(event) => {
+							if (draggingPager.current !== pagerKey) return;
+							const x = event.nativeEvent.contentOffset.x;
+							if (
+								Math.abs(x - Math.round(x / cardWidth) * cardWidth) < 1 &&
+								Math.abs(event.nativeEvent.velocity?.x ?? 0) < 0.01
+							) {
+								select(Math.round(x / cardWidth));
+							}
+						}}>
 						{games.map((game, index) => (
 							<View
 								key={game.id}
@@ -103,7 +208,11 @@ export default function Lobby({
 														<Badge icon="players">
 															{game.players.online}/{game.players.total}
 														</Badge>
-														<Badge icon="clock">{gameClock(game.gameTime)}</Badge>
+														<LobbyClock
+															game={game}
+															receivedAt={sample.receivedAt}
+															highlighted={highlight?.id === game.id}
+														/>
 													</View>
 												</View>
 												<View>
@@ -156,7 +265,8 @@ export default function Lobby({
 									accessibilityState={{ selected: active === index }}
 									style={styles.pageTarget}
 									onPress={() => {
-										setPage(index);
+										draggingPager.current = null;
+										select(index);
 										carousel.current?.scrollTo({ x: index * cardWidth, animated: false });
 									}}>
 									<View style={[styles.dot, active === index && styles.activeDot]} />
@@ -189,7 +299,7 @@ export default function Lobby({
 					icon={require("../assets/images/refresh.svg")}
 					iconSize={25}
 					style={styles.refresh}
-					onPress={onRefresh}
+					onPress={() => onRefresh()}
 				/>
 				<View style={styles.divider} />
 				<Action
@@ -222,6 +332,7 @@ const styles = StyleSheet.create({
 	card: { backgroundColor: "white", borderRadius: 20, padding: 10 },
 	preview: { height: 320, borderRadius: 14, overflow: "hidden", backgroundColor: "#e9e6dd" },
 	badges: { position: "absolute", top: 9, right: 9, flexDirection: "row", gap: 4 },
+	freshClock: { backgroundColor: colors.purple, borderRadius: 20, padding: 2, margin: -2 },
 	underline: { width: 61.502, height: 3, marginTop: -5 },
 	gameType: { fontFamily: fonts.light, fontSize: 21, color: colors.muted },
 	cardActions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 },
