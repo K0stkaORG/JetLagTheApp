@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { Text, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
 import { fonts, logo, themedStyles, underline, useTheme } from "./Design";
 
@@ -36,7 +36,7 @@ export function FormCard({ title, subtitle, children }: { title: string; subtitl
 	);
 }
 
-export function FormField({ label, ...props }: TextInputProps & { label: string }) {
+export function FormField({ label, ...props }: TextInputProps & { label: string; ref?: Ref<TextInput> }) {
 	const styles = useStyles();
 	const { colors, isDark } = useTheme();
 	const [focused, setFocused] = useState(false);

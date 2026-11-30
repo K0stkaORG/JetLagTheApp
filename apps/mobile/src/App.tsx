@@ -1,8 +1,8 @@
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, ScrollView, Text, TextInput, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Action, BrandBackground, fonts, themedStyles, useTheme } from "./Design";
 import GameScreen from "./GameScreen";
 import Lobby, { type LobbySample, type LobbySelection } from "./Lobby";
@@ -27,6 +27,21 @@ function MobileApp() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const running = useRef(false);
+	const passwordInput = useRef<TextInput>(null);
+	const formScroll = useRef<ScrollView>(null);
+	const { top } = useSafeAreaInsets();
+
+	const revealFocusedField = useCallback(() => {
+		const field = TextInput.State.currentlyFocusedInput();
+		if (field && Keyboard.isVisible()) {
+			formScroll.current?.scrollResponderScrollNativeHandleToKeyboard(field, top + 12, true);
+		}
+	}, [top]);
+
+	useEffect(() => {
+		const keyboard = Keyboard.addListener("keyboardDidShow", revealFocusedField);
+		return () => keyboard.remove();
+	}, [revealFocusedField]);
 	const needsRevalidation = useRef(false);
 
 	const save = useCallback(async (next: Settings | null) => {
@@ -105,10 +120,15 @@ function MobileApp() {
 		void restore();
 	}, [restore]);
 
+	const canChooseServer = !busy && Boolean(address.trim());
+	const canAuthenticate = !busy && Boolean(nickname.trim() && password);
+
 	const chooseServer = () =>
+		canChooseServer &&
 		run(async () => {
 			const server = serverAddress(address);
 			await verifyServer(server);
+			Keyboard.dismiss();
 			await save({ server });
 			await clearSavedGame();
 			setSwitchingServer(false);
@@ -121,6 +141,7 @@ function MobileApp() {
 		});
 
 	const authenticate = () =>
+		canAuthenticate &&
 		run(async () => {
 			if (!settings) return;
 			const name = nickname.trim();
@@ -129,6 +150,7 @@ function MobileApp() {
 				setCreatingAccount(false);
 			}
 			const result = await signIn(settings.server, name, password);
+			Keyboard.dismiss();
 			const next = { server: settings.server, session: { token: result.token, nickname: result.user.nickname } };
 			await save(next);
 			setPassword("");
@@ -217,8 +239,11 @@ function MobileApp() {
 			<SafeAreaView style={styles.flex}>
 				<KeyboardAvoidingView
 					style={styles.flex}
-					behavior={Platform.OS === "ios" ? "padding" : undefined}>
+					behavior="padding"
+					enabled={!inLobby}>
 					<ScrollView
+						ref={formScroll}
+						onLayout={inLobby ? undefined : revealFocusedField}
 						contentContainerStyle={[styles.content, inLobby ? styles.lobbyContent : styles.authContent]}
 						keyboardShouldPersistTaps="handled">
 						{canGoBack && (
@@ -241,7 +266,7 @@ function MobileApp() {
 								/>
 							) : (
 								<ActivityIndicator
-									color={colors.purple}
+									color={colors.accent}
 									accessibilityLabel="Restoring sign-in"
 								/>
 							)
@@ -253,7 +278,11 @@ function MobileApp() {
 									label="Server address"
 									value={address}
 									onChangeText={setAddress}
-									placeholder="https://jetlag.example.com"
+									placeholder="jetlag.example.com"
+									returnKeyType="go"
+									submitBehavior="submit"
+									onSubmitEditing={chooseServer}
+									onFocus={revealFocusedField}
 									autoCapitalize="none"
 									autoCorrect={false}
 									keyboardType="url"
@@ -266,7 +295,7 @@ function MobileApp() {
 									icon={require("../assets/images/continue.svg")}
 									iconSize={28.543}
 									onPress={chooseServer}
-									disabled={busy || !address.trim()}
+									disabled={!canChooseServer}
 								/>
 							</FormCard>
 						) : !signedIn ? (
@@ -285,10 +314,19 @@ function MobileApp() {
 										autoCapitalize="none"
 										autoCorrect={false}
 										autoComplete="username"
+										returnKeyType="next"
+										submitBehavior="submit"
+										onSubmitEditing={() => passwordInput.current?.focus()}
+										onFocus={revealFocusedField}
 										editable={!busy}
 									/>
 									<FormField
 										label="Your password"
+										ref={passwordInput}
+										returnKeyType="go"
+										submitBehavior="submit"
+										onSubmitEditing={authenticate}
+										onFocus={revealFocusedField}
 										value={password}
 										onChangeText={setPassword}
 										secureTextEntry
@@ -306,7 +344,7 @@ function MobileApp() {
 										icon={require("../assets/images/continue.svg")}
 										iconSize={28.543}
 										onPress={authenticate}
-										disabled={busy || !nickname.trim() || !password}
+										disabled={!canAuthenticate}
 									/>
 								</FormCard>
 								<Action
@@ -346,7 +384,7 @@ function MobileApp() {
 						)}
 						{busy && !starting && !inLobby && (
 							<ActivityIndicator
-								color={colors.purple}
+								color={colors.accent}
 								accessibilityLabel="Loading"
 							/>
 						)}

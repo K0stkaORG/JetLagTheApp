@@ -33,6 +33,7 @@ function LobbyClock({
 	receivedAt: number;
 	highlighted: boolean;
 }) {
+	const styles = useStyles();
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		if (game.phase !== "in-progress" && game.phase !== "not-started") return;
@@ -280,7 +281,7 @@ export default function Lobby({
 				</>
 			) : busy ? (
 				<ActivityIndicator
-					color={colors.purple}
+					color={colors.accent}
 					accessibilityLabel="Loading games"
 					style={styles.loading}
 				/>
@@ -300,6 +301,7 @@ export default function Lobby({
 					variant="icon"
 					disabled={busy}
 					icon={require("../assets/images/refresh.svg")}
+					iconTint={isDark ? colors.ink : undefined}
 					iconSize={25}
 					style={styles.refresh}
 					onPress={() => onRefresh()}

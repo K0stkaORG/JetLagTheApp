@@ -98,6 +98,7 @@ export function Action({
 	variant = "secondary",
 	icon,
 	iconSize = 24,
+	iconTint,
 	style,
 }: {
 	title: string;
@@ -107,6 +108,7 @@ export function Action({
 	variant?: "primary" | "secondary" | "back" | "icon";
 	icon?: number;
 	iconSize?: number;
+	iconTint?: string;
 	style?: ViewStyle;
 }) {
 	const styles = useStyles();
@@ -123,11 +125,7 @@ export function Action({
 				<Image
 					source={icon}
 					style={{ width: iconSize, height: iconSize }}
-					tintColor={
-						isDark && (variant === "back" || icon === require("../assets/images/refresh.svg"))
-							? colors.ink
-							: undefined
-					}
+					tintColor={iconTint ?? (isDark && variant === "back" ? colors.ink : undefined)}
 				/>
 			) : null}
 			{variant !== "icon" && (

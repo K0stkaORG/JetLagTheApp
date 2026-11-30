@@ -2,12 +2,14 @@ import { StrictMultiPolygon, type LobbyListResponse, type Polygon } from "@jetla
 import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Action, Badge, fonts, gameClock, logo, themedStyles } from "./Design";
+import { Action, Badge, fonts, gameClock, logo, themedStyles, useTheme } from "./Design";
 import GameMap from "./GameMap";
 import OfflineMapDownload from "./OfflineMapDownload";
 import { openGameSession, type GameAccessRejection, type GameSessionView } from "./game-session";
+import { areaBounds } from "./map-camera";
+import { visibleMapOverlays, type MapOverlay } from "./map-overlays";
 import type { MapPlan } from "./offline-map-plan";
 import { saveableView, type SelectedGame } from "./saved-game";
 import { loadSavedGame, storeSavedGame } from "./settings";
@@ -34,6 +36,7 @@ export default function GameScreen({
 	onAccessLoss: (reason: GameAccessRejection) => void;
 }) {
 	const styles = useStyles();
+	const { colors } = useTheme();
 	const { top } = useSafeAreaInsets();
 	const [{ snapshot, error, clockReceivedAt, live, syncedAt, rejection }, setView] = useState<GameSessionView>({
 		snapshot: null,
@@ -49,7 +52,15 @@ export default function GameScreen({
 	const [cameraMessage, setCameraMessage] = useState("");
 	const possibleGeometry = snapshot?.game.type === "hideAndSeek" ? snapshot.state.allPossibleHidingSpots : null;
 	const possibleArea = useMemo(() => StrictMultiPolygon.safeParse(possibleGeometry).data, [possibleGeometry]);
-	const [detailsOpen, setDetailsOpen] = useState(false);
+	const [panel, setPanel] = useState<"menu" | "offline" | "debug" | null>(null);
+	const [overlayVisibility, setOverlayVisibility] = useState<Partial<Record<MapOverlay, boolean>>>({});
+	const hasPossibleArea = useMemo(() => Boolean(areaBounds(possibleArea)), [possibleArea]);
+	const visible = visibleMapOverlays(overlayVisibility, hasPossibleArea);
+	const overlayOptions: { id: MapOverlay; label: string }[] = [
+		{ id: "gameArea", label: "Game area" },
+		{ id: "playerMarkers", label: "Player markers" },
+	];
+	if (hasPossibleArea) overlayOptions.push({ id: "possibleArea", label: "Possible hiding area" });
 	const [sharing, setSharing] = useState(false);
 	const [locationMessage, setLocationMessage] = useState("");
 	const [now, setNow] = useState(() => performance.now());
@@ -91,11 +102,12 @@ export default function GameScreen({
 
 	useEffect(() => {
 		const back = BackHandler.addEventListener("hardwareBackPress", () => {
-			onBack();
+			if (panel) setPanel(null);
+			else onBack();
 			return true;
 		});
 		return () => back.remove();
-	}, [onBack]);
+	}, [onBack, panel]);
 
 	useEffect(() => {
 		if (!running) return;
@@ -147,6 +159,7 @@ export default function GameScreen({
 					plan={mapPlan}
 					gameArea={gameArea ?? mapPlan?.area}
 					possibleArea={possibleArea}
+					overlayVisibility={overlayVisibility}
 					bottomOverlay={bottomOverlay}
 					onCameraMessage={setCameraMessage}
 					mode="full"
@@ -174,25 +187,44 @@ export default function GameScreen({
 			<SafeAreaView
 				pointerEvents="box-none"
 				style={styles.overlay}>
-				<View
-					pointerEvents="box-none"
-					style={styles.toolbar}>
-					<Action
-						title="Back"
-						variant="back"
-						icon={require("../assets/images/back.svg")}
-						iconSize={20.17}
-						onPress={onBack}
-					/>
-					{players && (
-						<View style={styles.badges}>
-							<Badge icon="players">
-								{players.online}/{players.total}
-							</Badge>
-							<Badge icon="clock">
-								{gameClock(snapshot ? elapsed : (summary?.gameTime ?? 0))}
-								{!live && running ? " (est.)" : ""}
-							</Badge>
+				<View pointerEvents="box-none">
+					<View
+						pointerEvents="box-none"
+						style={styles.toolbar}>
+						<Action
+							title={panel === "menu" ? "Close game menu" : "Open game menu"}
+							variant="icon"
+							icon={require("../assets/images/menu.svg")}
+							iconTint={colors.ink}
+							style={styles.menuButton}
+							onPress={() => setPanel(panel === "menu" ? null : "menu")}
+						/>
+						{players && (
+							<View style={styles.badges}>
+								<Badge icon="players">
+									{players.online}/{players.total}
+								</Badge>
+								<Badge icon="clock">
+									{gameClock(snapshot ? elapsed : (summary?.gameTime ?? 0))}
+									{!live && running ? " (est.)" : ""}
+								</Badge>
+							</View>
+						)}
+					</View>
+					{panel === "menu" && (
+						<View style={styles.menu}>
+							<Action
+								title="Offline map"
+								onPress={() => setPanel("offline")}
+							/>
+							<Action
+								title="Debug"
+								onPress={() => setPanel("debug")}
+							/>
+							<Action
+								title="Leave game"
+								onPress={onBack}
+							/>
 						</View>
 					)}
 				</View>
@@ -229,35 +261,67 @@ export default function GameScreen({
 							)}
 						</View>
 					)}
-					<View style={[styles.details, !detailsOpen && styles.hidden]}>
-						<ScrollView contentContainerStyle={styles.detailsContent}>
-							<Text style={styles.heading}>
-								Game {game.id} · {title}
-							</Text>
-							{snapshot && (
-								<>
-									<Text style={styles.caption}>{snapshot.timeline.phase}</Text>
-									{!live && syncedAt !== null && (
+					{panel === "debug" && (
+						<View style={styles.details}>
+							<ScrollView contentContainerStyle={styles.detailsContent}>
+								<Text style={styles.heading}>Debug</Text>
+								<Text style={styles.heading}>
+									Game {game.id} · {title}
+								</Text>
+								{snapshot && (
+									<>
 										<Text style={styles.caption}>
-											Last synced {new Date(syncedAt).toLocaleString()}
+											Timeline · {snapshot.timeline.phase} · {gameClock(elapsed)}
+											{!live && running ? " (est.)" : ""}
 										</Text>
-									)}
-									{(phase === "hiding" || phase === "seeking") && (
-										<Text style={styles.label}>
-											{phase === "hiding" ? "Hiding phase" : "Seeking phase"}
-										</Text>
-									)}
-									<Text style={styles.label}>Players</Text>
-									{snapshot.players.map((player) => (
-										<Text
-											key={player.id}
-											style={styles.caption}>
-											{player.nickname} · {player.isOnline ? "Online" : "Offline"}
-										</Text>
-									))}
-								</>
-							)}
-							{game.datasetId !== undefined && (
+										{syncedAt !== null && (
+											<Text style={styles.caption}>
+												Last synced {new Date(syncedAt).toLocaleString()}
+											</Text>
+										)}
+										{(phase === "hiding" || phase === "seeking") && (
+											<Text style={styles.label}>
+												{phase === "hiding" ? "Hiding phase" : "Seeking phase"}
+											</Text>
+										)}
+										<Text style={styles.label}>Players</Text>
+										{snapshot.players.map((player) => (
+											<Text
+												key={player.id}
+												style={styles.caption}>
+												{player.nickname} · {player.isOnline ? "Online" : "Offline"}
+											</Text>
+										))}
+									</>
+								)}
+								{overlayOptions.map(({ id, label }) => (
+									<View
+										key={id}
+										style={styles.overlayOption}>
+										<Text style={[styles.label, styles.overlayLabel]}>{label}</Text>
+										<Switch
+											trackColor={{ false: colors.border, true: colors.purple }}
+											accessibilityLabel={label}
+											value={visible[id]}
+											onValueChange={(value) =>
+												setOverlayVisibility((current) => ({ ...current, [id]: value }))
+											}
+										/>
+									</View>
+								))}
+								<Action
+									title="Close Debug"
+									onPress={() => setPanel(null)}
+								/>
+							</ScrollView>
+						</View>
+					)}
+					<View style={[styles.details, panel !== "offline" && styles.hidden]}>
+						<ScrollView contentContainerStyle={styles.detailsContent}>
+							<Text style={styles.heading}>Offline map</Text>
+							{game.datasetId === undefined ? (
+								<Text style={styles.caption}>This game has no downloadable dataset.</Text>
+							) : (
 								<OfflineMapDownload
 									server={server}
 									nickname={nickname}
@@ -267,21 +331,24 @@ export default function GameScreen({
 									onArea={setGameArea}
 									preview={!snapshot}
 									loadArea
+									open={panel === "offline"}
 								/>
 							)}
 							<Action
-								title="Share my position"
-								variant="primary"
-								style={styles.share}
-								onPress={sharePosition}
-								disabled={!live || !running || sharing}
+								title="Close offline map"
+								onPress={() => setPanel(null)}
 							/>
 						</ScrollView>
 					</View>
-					<Action
-						title={detailsOpen ? "Hide game details" : "Game details"}
-						onPress={() => setDetailsOpen(!detailsOpen)}
-					/>
+					{running && panel === null && (
+						<Action
+							title="Share my position"
+							variant="primary"
+							style={styles.share}
+							onPress={sharePosition}
+							disabled={!live || sharing}
+						/>
+					)}
 					{cameraMessage ? (
 						<Text
 							accessibilityLiveRegion="polite"
@@ -308,6 +375,10 @@ const useStyles = themedStyles((colors) => ({
 		paddingTop: 8,
 		gap: 8,
 	},
+	menuButton: { backgroundColor: colors.surface, borderRadius: 23 },
+	menu: { alignSelf: "flex-start", marginLeft: 20, backgroundColor: colors.surface, borderRadius: 12, padding: 8 },
+	overlayLabel: { flexShrink: 1 },
+	overlayOption: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
 	badges: { flexDirection: "row", flexShrink: 1, flexWrap: "wrap", justifyContent: "flex-end", gap: 4 },
 	joining: { ...StyleSheet.absoluteFill, justifyContent: "center", alignItems: "center", gap: 12 },
 	logo: { width: 154, height: 154 },
@@ -321,8 +392,8 @@ const useStyles = themedStyles((colors) => ({
 		paddingVertical: 2,
 		overflow: "hidden",
 	},
-	bottom: { margin: 12, gap: 6 },
-	details: { maxHeight: 320, borderRadius: 20, backgroundColor: colors.surface, overflow: "hidden" },
+	bottom: { margin: 12, gap: 6, maxHeight: "75%" },
+	details: { maxHeight: 320, flexShrink: 1, borderRadius: 20, backgroundColor: colors.surface, overflow: "hidden" },
 	hidden: { display: "none" },
 	detailsContent: { padding: 16, gap: 8 },
 	heading: { color: colors.ink, fontFamily: fonts.bold, fontSize: 24 },
