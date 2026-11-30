@@ -127,7 +127,7 @@ export default function OfflineMapDownload({
 		status === "Ready offline"
 			? "Inspect saved offline map"
 			: status === "Incomplete"
-				? "Retry offline map download"
+				? "Inspect failed offline map download"
 				: status === "Downloading"
 					? statusLabel
 					: "Download offline map";
@@ -138,7 +138,7 @@ export default function OfflineMapDownload({
 			accessibilityState={{ expanded }}
 			style={({ pressed }) => [styles.compact, pressed && styles.pressed]}
 			onPress={() => {
-				if (!expanded && canDownload && (status === "Not downloaded" || status === "Incomplete")) {
+				if (!expanded && canDownload && status === "Not downloaded") {
 					void start();
 					return;
 				}
