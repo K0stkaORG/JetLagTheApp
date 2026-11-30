@@ -182,6 +182,7 @@ test("foreground sharing waits for live play and discards a fix across a pause a
 	const views: GameSessionView[] = [];
 	const firstFix = Promise.withResolvers<{ type: "Point"; coordinates: [number, number] }>();
 	let reads = 0;
+	let readSignal: AbortSignal | undefined;
 	const snapshot: SavedGameView["snapshot"] = {
 		game: { id: 42, type: "hideAndSeek", settings: {} },
 		timeline: { sync: new Date(), phase: "in-progress", gameTime: 1000 },
@@ -209,7 +210,12 @@ test("foreground sharing waits for live play and discards a fix across a pause a
 			clockAt: Date.now(),
 		},
 		"Runner",
-		() => (++reads === 1 ? firstFix.promise : { type: "Point", coordinates: [15, 51] }),
+		(signal) => {
+			readSignal = signal;
+			if (++reads === 1) return firstFix.promise;
+			if (reads === 3) throw new Error("Device location is unavailable.");
+			return { type: "Point", coordinates: [15, 51] };
+		},
 	);
 
 	try {
@@ -221,6 +227,7 @@ test("foreground sharing waits for live play and discards a fix across a pause a
 		await waitFor(() => reads === 1);
 		socket.emit("general.timeline.pause", { gameTime: 1000, sync: new Date() });
 		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "paused");
+		assert.equal(readSignal?.aborted, true);
 		socket.emit("general.timeline.resume", { gameTime: 1000, sync: new Date() });
 		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "in-progress");
 		const received = once(socket, "general.player.positionUpdate", { signal: AbortSignal.timeout(5000) });
@@ -230,6 +237,12 @@ test("foreground sharing waits for live play and discards a fix across a pause a
 		assert.equal(views.at(-1)?.lastPositionConfirmedAt, null);
 		socket.emit("general.player.positionUpdate", { userId: 1, cords: data.cords, gameTime: 1500 });
 		await waitFor(() => Boolean(views.at(-1)?.lastPositionConfirmedAt));
+		const lastConfirmed = views.at(-1)?.lastPositionConfirmedAt;
+		session.setLocationForeground(false);
+		assert.equal(readSignal?.aborted, true);
+		session.setLocationForeground(true);
+		await waitFor(() => views.at(-1)?.locationMessage === "Device location is unavailable.");
+		assert.equal(views.at(-1)?.lastPositionConfirmedAt, lastConfirmed);
 	} finally {
 		session.close();
 		await server.close();
