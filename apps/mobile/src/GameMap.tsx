@@ -1,5 +1,6 @@
 import type { JoinGameDataPacket, MultiPolygon, Polygon } from "@jetlag/shared-types";
 import { Text } from "react-native";
+import { useTheme } from "./Design";
 import type { MapPlan } from "./offline-map-plan";
 
 export type GameMapProps = {
@@ -13,8 +14,9 @@ export type GameMapProps = {
 };
 
 export default function GameMap(_props: GameMapProps) {
+	const { colors } = useTheme();
 	return (
-		<Text style={{ color: "#474747", padding: 14, paddingTop: 48 }}>
+		<Text style={{ color: colors.muted, padding: 14, paddingTop: 48 }}>
 			The map is available in the Android and iOS apps.
 		</Text>
 	);

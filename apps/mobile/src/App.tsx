@@ -2,9 +2,9 @@ import type { LobbyListResponse } from "@jetlag/shared-types";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Action, BrandBackground, colors, fonts } from "./Design";
+import { Action, BrandBackground, fonts, themedStyles, useTheme } from "./Design";
 import GameScreen from "./GameScreen";
 import Lobby from "./Lobby";
 import { FormCard, FormField } from "./SignInForm";
@@ -13,6 +13,8 @@ import { getLobby, register, rejectedSession, revalidate, serverAddress, signIn,
 import { clearSavedGame, readSettings, saveSettings, type Settings } from "./settings";
 
 function MobileApp() {
+	const styles = useStyles();
+	const { colors } = useTheme();
 	const [settings, setSettings] = useState<Settings | null>(null);
 
 	const [lobby, setLobby] = useState<LobbyListResponse | null>(null);
@@ -357,19 +359,21 @@ function MobileApp() {
 }
 
 export default function App() {
+	const styles = useStyles();
+	const { isDark } = useTheme();
 	const [loaded, fontError] = useFonts({
 		[fonts.light]: require("../assets/fonts/Nunito-Light.ttf"),
 		[fonts.bold]: require("../assets/fonts/Nunito-ExtraBold.ttf"),
 	});
 	return (
 		<SafeAreaProvider>
-			<StatusBar style="dark" />
+			<StatusBar style={isDark ? "light" : "dark"} />
 			{loaded || fontError ? <MobileApp /> : <View style={styles.screen} />}
 		</SafeAreaProvider>
 	);
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
 	screen: { flex: 1, backgroundColor: colors.background, overflow: "hidden" },
 	flex: { flex: 1 },
 	content: { flexGrow: 1, alignItems: "center", gap: 11, paddingBottom: 28 },
@@ -379,10 +383,10 @@ const styles = StyleSheet.create({
 	hint: { color: colors.muted, fontFamily: fonts.light, fontSize: 14 },
 	error: {
 		color: colors.error,
-		backgroundColor: "white",
+		backgroundColor: colors.surface,
 		padding: 12,
 		borderRadius: 12,
 		fontFamily: fonts.bold,
 		fontSize: 16,
 	},
-});
+}));
