@@ -1,21 +1,13 @@
 import type { LobbyListResponse } from "@jetlag/shared-types";
+import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-	ActivityIndicator,
-	Button,
-	KeyboardAvoidingView,
-	Platform,
-	ScrollView,
-	StyleSheet,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { Action, BrandBackground, colors, fonts } from "./Design";
 import GameScreen from "./GameScreen";
-import OfflineMapDownload from "./OfflineMapDownload";
-import OfflineMapsList from "./OfflineMapsList";
+import Lobby from "./Lobby";
+import { FormCard, FormField } from "./SignInForm";
 import type { GameAccessRejection } from "./game-session";
 import { getLobby, register, rejectedSession, revalidate, serverAddress, signIn, verifyServer } from "./server";
 import { clearSavedGame, readSettings, saveSettings, type Settings } from "./settings";
@@ -23,7 +15,6 @@ import { clearSavedGame, readSettings, saveSettings, type Settings } from "./set
 function MobileApp() {
 	const [settings, setSettings] = useState<Settings | null>(null);
 
-	const [mapRevision, setMapRevision] = useState(0);
 	const [lobby, setLobby] = useState<LobbyListResponse | null>(null);
 	const [switchingServer, setSwitchingServer] = useState(false);
 	const [notice, setNotice] = useState("");
@@ -180,6 +171,7 @@ function MobileApp() {
 			<GameScreen
 				key={selectedGame.selectionId}
 				game={selectedGame}
+				summary={lobby?.find(({ id }) => id === selectedGame.id)}
 				server={settings.server}
 				token={settings.session.token}
 				nickname={settings.session.nickname}
@@ -201,225 +193,196 @@ function MobileApp() {
 		);
 	}
 
+	const inLobby = Boolean(signedIn && !switchingServer);
+	const choosingServer = !settings || switchingServer;
+	const canGoBack = !starting && (switchingServer || (settings && !signedIn));
+	const goBack = () => {
+		setError("");
+		if (switchingServer) setSwitchingServer(false);
+		else if (creatingAccount) setCreatingAccount(false);
+		else void leave(null);
+	};
+
 	return (
-		<SafeAreaView style={styles.screen}>
-			<KeyboardAvoidingView
-				style={styles.screen}
-				behavior={Platform.OS === "ios" ? "padding" : undefined}>
-				<ScrollView
-					contentContainerStyle={styles.content}
-					keyboardShouldPersistTaps="handled">
-					<Text style={styles.brand}>JET LAG</Text>
-					{starting ? (
-						error ? (
-							<Button
-								title="Retry"
-								onPress={restore}
+		<View style={styles.screen}>
+			<BrandBackground lobby={inLobby} />
+			<SafeAreaView style={styles.flex}>
+				<KeyboardAvoidingView
+					style={styles.flex}
+					behavior={Platform.OS === "ios" ? "padding" : undefined}>
+					<ScrollView
+						contentContainerStyle={[styles.content, inLobby ? styles.lobbyContent : styles.authContent]}
+						keyboardShouldPersistTaps="handled">
+						{canGoBack && (
+							<Action
+								title="Back"
+								variant="back"
+								style={styles.back}
+								icon={require("../assets/images/back.svg")}
+								iconSize={20.17}
+								onPress={goBack}
 								disabled={busy}
 							/>
-						) : (
-							<ActivityIndicator
-								color="#a6bbff"
-								accessibilityLabel="Restoring sign-in"
-							/>
-						)
-					) : !settings || switchingServer ? (
-						<View style={styles.panel}>
-							<Text style={styles.heading}>Connect to a server</Text>
-							<Text style={styles.label}>Server address</Text>
-							<TextInput
-								style={styles.input}
-								value={address}
-								onChangeText={setAddress}
-								placeholder="https://jetlag.example.com"
-								placeholderTextColor="#9ba9c0"
-								accessibilityLabel="Server address"
-								autoCapitalize="none"
-								autoCorrect={false}
-								keyboardType="url"
-								autoComplete="url"
-								editable={!busy}
-							/>
-							<Button
-								title="Verify server"
-								onPress={chooseServer}
-								disabled={busy || !address.trim()}
-							/>
-							{switchingServer && (
-								<Button
-									title="Cancel"
+						)}
+						{starting ? (
+							error ? (
+								<Action
+									title="Retry"
+									onPress={restore}
+									disabled={busy}
+								/>
+							) : (
+								<ActivityIndicator
+									color={colors.purple}
+									accessibilityLabel="Restoring sign-in"
+								/>
+							)
+						) : choosingServer ? (
+							<FormCard
+								title="Server address"
+								subtitle="Enter the address of your Jet Lag server.">
+								<FormField
+									label="Server address"
+									value={address}
+									onChangeText={setAddress}
+									placeholder="https://jetlag.example.com"
+									autoCapitalize="none"
+									autoCorrect={false}
+									keyboardType="url"
+									autoComplete="url"
+									editable={!busy}
+								/>
+								<Action
+									title="Continue"
+									variant="primary"
+									icon={require("../assets/images/continue.svg")}
+									iconSize={28.543}
+									onPress={chooseServer}
+									disabled={busy || !address.trim()}
+								/>
+							</FormCard>
+						) : !signedIn ? (
+							<>
+								<FormCard
+									title={creatingAccount ? "Create account" : "Log in"}
+									subtitle={
+										creatingAccount
+											? "Choose a nickname and password."
+											: "Please enter your credentials."
+									}>
+									<FormField
+										label="Your nickname"
+										value={nickname}
+										onChangeText={setNickname}
+										autoCapitalize="none"
+										autoCorrect={false}
+										autoComplete="username"
+										editable={!busy}
+									/>
+									<FormField
+										label="Your password"
+										value={password}
+										onChangeText={setPassword}
+										secureTextEntry
+										autoComplete={creatingAccount ? "new-password" : "current-password"}
+										editable={!busy}
+									/>
+									{creatingAccount && (
+										<Text style={styles.hint}>
+											Use at least 8 characters with upper and lowercase letters and a number.
+										</Text>
+									)}
+									<Action
+										title="Continue"
+										variant="primary"
+										icon={require("../assets/images/continue.svg")}
+										iconSize={28.543}
+										onPress={authenticate}
+										disabled={busy || !nickname.trim() || !password}
+									/>
+								</FormCard>
+								<Action
+									title={creatingAccount ? "Log in" : "Create account"}
 									disabled={busy}
 									onPress={() => {
+										setCreatingAccount(!creatingAccount);
 										setError("");
-										setSwitchingServer(false);
 									}}
 								/>
-							)}
-						</View>
-					) : !signedIn ? (
-						<View style={styles.panel}>
-							<Text style={styles.heading}>{creatingAccount ? "Create an account" : "Sign in"}</Text>
-							<Text style={styles.caption}>{settings.server}</Text>
-							<Text style={styles.label}>Nickname</Text>
-							<TextInput
-								style={styles.input}
-								value={nickname}
-								onChangeText={setNickname}
-								accessibilityLabel="Nickname"
-								autoCapitalize="none"
-								autoCorrect={false}
-								autoComplete="username"
-								editable={!busy}
-							/>
-							<Text style={styles.label}>Password</Text>
-							<TextInput
-								style={styles.input}
-								value={password}
-								onChangeText={setPassword}
-								accessibilityLabel="Password"
-								secureTextEntry
-								autoComplete={creatingAccount ? "new-password" : "current-password"}
-								editable={!busy}
-							/>
-							{creatingAccount && (
-								<Text style={styles.caption}>
-									Use at least 8 characters with upper and lowercase letters and a number.
-								</Text>
-							)}
-							<Button
-								title={creatingAccount ? "Register" : "Sign in"}
-								onPress={authenticate}
-								disabled={busy || !nickname.trim() || !password}
-							/>
-							<Button
-								title={creatingAccount ? "Back to sign in" : "Create an account"}
-								disabled={busy}
-								onPress={() => {
-									setCreatingAccount(!creatingAccount);
-									setError("");
-								}}
-							/>
-							<Button
-								title="Change server"
-								disabled={busy}
-								onPress={() => leave(null)}
-							/>
-						</View>
-					) : (
-						<View style={styles.panel}>
-							<Text style={styles.heading}>Lobby</Text>
-							{notice ? <Text style={styles.caption}>{notice}</Text> : null}
-							<Text style={styles.caption}>Signed in as {signedIn.nickname}</Text>
-							<OfflineMapsList
-								key={JSON.stringify([settings.server, signedIn.nickname])}
+							</>
+						) : (
+							<Lobby
+								games={lobby}
 								server={settings.server}
 								nickname={signedIn.nickname}
-								onRemoved={() => setMapRevision((value) => value + 1)}
+								token={signedIn.token}
+								busy={busy}
+								error={error}
+								notice={notice}
+								onRefresh={() => run(() => loadLobby(settings))}
+								onSignOut={() => leave({ server: settings.server })}
+								onJoin={(game) =>
+									run(() =>
+										save({
+											...settings,
+											selectedGame: {
+												id: game.id,
+												datasetId: game.datasetId,
+												type: game.type,
+												selectionId: `${Date.now()}-${Math.random()}`,
+											},
+										}),
+									)
+								}
 							/>
-							{lobby?.map((game) => (
-								<View
-									key={game.id}
-									style={styles.game}>
-									<Text style={styles.label}>
-										Game {game.id} · {game.type === "hideAndSeek" ? "Hide and Seek" : game.type}
-									</Text>
-									<Text style={styles.caption}>Dataset {game.datasetId}</Text>
-									<Text style={styles.caption}>
-										{game.players.online}/{game.players.total} online ·{" "}
-										{Math.floor(game.gameTime / 1000)}s elapsed
-									</Text>
-									<Button
-										title="Join game"
-										disabled={busy}
-										onPress={() =>
-											run(() =>
-												save({
-													...settings,
-													selectedGame: {
-														id: game.id,
-														datasetId: game.datasetId,
-														type: game.type,
-														selectionId: `${Date.now()}-${Math.random()}`,
-													},
-												}),
-											)
-										}
-									/>
-									<OfflineMapDownload
-										key={JSON.stringify([
-											settings.server,
-											signedIn.nickname,
-											game.datasetId,
-											mapRevision,
-										])}
-										server={settings.server}
-										nickname={signedIn.nickname}
-										token={signedIn.token}
-										datasetId={game.datasetId}
-										preview
-									/>
-								</View>
-							))}
-							{lobby?.length === 0 && (
-								<Text style={styles.caption}>No games are available for this account.</Text>
-							)}
-							<Button
-								title={error ? "Retry" : "Refresh games"}
-								disabled={busy}
-								onPress={() => run(() => loadLobby(settings))}
+						)}
+						{busy && !starting && !inLobby && (
+							<ActivityIndicator
+								color={colors.purple}
+								accessibilityLabel="Loading"
 							/>
-							<Button
-								title="Sign out"
-								disabled={busy}
-								onPress={() => leave({ server: settings.server })}
-							/>
-						</View>
-					)}
-					{busy && !starting && (
-						<ActivityIndicator
-							color="#a6bbff"
-							accessibilityLabel="Loading"
-						/>
-					)}
-					{error ? (
-						<Text
-							accessibilityRole="alert"
-							style={styles.error}>
-							{error}
-						</Text>
-					) : null}
-				</ScrollView>
-			</KeyboardAvoidingView>
-		</SafeAreaView>
+						)}
+						{error && !inLobby && (
+							<Text
+								accessibilityRole="alert"
+								style={styles.error}>
+								{error}
+							</Text>
+						)}
+					</ScrollView>
+				</KeyboardAvoidingView>
+			</SafeAreaView>
+		</View>
 	);
 }
 
 export default function App() {
+	const [loaded, fontError] = useFonts({
+		[fonts.light]: require("../assets/fonts/Nunito-Light.ttf"),
+		[fonts.bold]: require("../assets/fonts/Nunito-ExtraBold.ttf"),
+	});
 	return (
 		<SafeAreaProvider>
-			<StatusBar style="light" />
-			<MobileApp />
+			<StatusBar style="dark" />
+			{loaded || fontError ? <MobileApp /> : <View style={styles.screen} />}
 		</SafeAreaProvider>
 	);
 }
 
 const styles = StyleSheet.create({
-	screen: { flex: 1, backgroundColor: "#101726" },
-	content: { width: "100%", maxWidth: 520, alignSelf: "center", padding: 24, gap: 20 },
-	brand: { color: "#a6bbff", fontSize: 16, fontWeight: "800", letterSpacing: 3, marginTop: 24 },
-	panel: { gap: 12 },
-	heading: { color: "#f4f7ff", fontSize: 28, fontWeight: "700" },
-	label: { color: "#f4f7ff", fontSize: 16, fontWeight: "600" },
-	caption: { color: "#b9c5da", fontSize: 15 },
-	input: {
-		backgroundColor: "#1e2b42",
-		borderColor: "#60708d",
-		borderWidth: 1,
-		borderRadius: 8,
+	screen: { flex: 1, backgroundColor: colors.background, overflow: "hidden" },
+	flex: { flex: 1 },
+	content: { flexGrow: 1, alignItems: "center", gap: 11, paddingBottom: 28 },
+	authContent: { justifyContent: "center", paddingTop: 60, paddingHorizontal: 28 },
+	lobbyContent: { paddingTop: 58 },
+	back: { position: "absolute", top: 32, left: 32 },
+	hint: { color: colors.muted, fontFamily: fonts.light, fontSize: 14 },
+	error: {
+		color: colors.error,
+		backgroundColor: "white",
 		padding: 12,
-		color: "#f4f7ff",
+		borderRadius: 12,
+		fontFamily: fonts.bold,
 		fontSize: 16,
 	},
-	error: { color: "#ffb9b9", fontSize: 16 },
-	game: { backgroundColor: "#1e2b42", borderRadius: 8, padding: 12, gap: 5 },
 });

@@ -1,7 +1,10 @@
+import type { LobbyListResponse } from "@jetlag/shared-types";
+import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, BackHandler, Button, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Action, Badge, colors, fonts, gameClock, logo } from "./Design";
 import GameMap from "./GameMap";
 import OfflineMapDownload from "./OfflineMapDownload";
 import { openGameSession, type GameAccessRejection, type GameSessionView } from "./game-session";
@@ -14,6 +17,7 @@ export default function GameScreen({
 	token,
 	nickname,
 	game,
+	summary,
 	onBack,
 	onAccessLoss,
 	onSwitchServer,
@@ -23,6 +27,7 @@ export default function GameScreen({
 	token: string;
 	nickname: string;
 	game: SelectedGame;
+	summary?: LobbyListResponse[number];
 	onBack: () => void;
 	onSwitchServer: () => void;
 	recoveryError: string;
@@ -37,6 +42,7 @@ export default function GameScreen({
 	});
 	const session = useRef<ReturnType<typeof openGameSession> | null>(null);
 	const [mapPlan, setMapPlan] = useState<MapPlan | null>(null);
+	const [detailsOpen, setDetailsOpen] = useState(false);
 	const [sharing, setSharing] = useState(false);
 	const [locationMessage, setLocationMessage] = useState("");
 	const [now, setNow] = useState(() => performance.now());
@@ -119,100 +125,194 @@ export default function GameScreen({
 
 	const elapsed = snapshot ? snapshot.timeline.gameTime + (running ? Math.max(0, now - clockReceivedAt) : 0) : 0;
 	const phase = snapshot?.state.gamePhase;
+	const players = snapshot
+		? { online: snapshot.players.filter((player) => player.isOnline).length, total: snapshot.players.length }
+		: summary?.players;
+
+	const connectionError = recoveryError || error;
+	const title = game.type === "hideAndSeek" ? "Hide and Seek" : "Roundabout";
 
 	return (
-		<SafeAreaView style={styles.screen}>
-			<ScrollView contentContainerStyle={styles.content}>
-				<Button
-					title="Back to lobby"
-					onPress={onBack}
+		<View style={styles.screen}>
+			{(snapshot || mapPlan) && (
+				<GameMap
+					key={mapPlan?.bounds.join(",")}
+					players={snapshot?.players ?? []}
+					plan={mapPlan}
+					mode="full"
 				/>
-				<Text style={styles.heading}>
-					Game {game.id} · {game.type === "hideAndSeek" ? "Hide and Seek" : game.type}
-				</Text>
-				{snapshot ? (
-					<>
-						<Text style={styles.caption}>
-							{live ? "Live" : "Reconnecting"} · {snapshot.timeline.phase} · {Math.floor(elapsed / 1000)}s
-							elapsed
-							{!live && running ? " (estimated)" : ""}
-						</Text>
-						{!live && syncedAt !== null && (
-							<Text style={styles.caption}>Last synced {new Date(syncedAt).toLocaleString()}</Text>
-						)}
-						{(phase === "hiding" || phase === "seeking") && (
-							<Text style={styles.label}>{phase === "hiding" ? "Hiding phase" : "Seeking phase"}</Text>
-						)}
-						<GameMap
-							key={mapPlan?.bounds.join(",")}
-							players={snapshot.players}
-							plan={mapPlan}
-						/>
-						<Text style={styles.label}>Players</Text>
-						{snapshot.players.map((player) => (
-							<Text
-								key={player.id}
-								style={styles.caption}>
-								{player.nickname} · {player.isOnline ? "Online" : "Offline"}
-							</Text>
-						))}
-					</>
-				) : (
-					<View style={styles.joining}>
-						{!error && <ActivityIndicator color="#a6bbff" />}
+			)}
+			{!snapshot && (
+				<View
+					pointerEvents="none"
+					style={styles.joining}>
+					<Image
+						source={logo}
+						style={styles.logo}
+					/>
+					<Text
+						accessibilityLiveRegion="polite"
+						style={styles.joiningTitle}>
+						{error ? "Reconnecting…" : "Joining a game…"}
+					</Text>
+				</View>
+			)}
+			<SafeAreaView
+				pointerEvents="box-none"
+				style={styles.overlay}>
+				<View
+					pointerEvents="box-none"
+					style={styles.toolbar}>
+					<Action
+						title="Back"
+						variant="back"
+						icon={require("../assets/images/back.svg")}
+						iconSize={20.17}
+						onPress={onBack}
+					/>
+					{players && (
+						<View style={styles.badges}>
+							<Badge icon="players">
+								{players.online}/{players.total}
+							</Badge>
+							<Badge icon="clock">
+								{gameClock(snapshot ? elapsed : (summary?.gameTime ?? 0))}
+								{!live && running ? " (est.)" : ""}
+							</Badge>
+						</View>
+					)}
+				</View>
+				<View style={styles.bottom}>
+					{!live && snapshot && (
 						<Text
 							accessibilityLiveRegion="polite"
-							style={styles.caption}>
-							{error ? "Reconnecting…" : "Joining game…"}
+							style={styles.notice}>
+							Reconnecting · Saved game view{running ? " · Time estimated" : ""}
 						</Text>
+					)}
+					{(connectionError || (!live && snapshot)) && (
+						<View style={styles.recovery}>
+							{connectionError && (
+								<Text
+									accessibilityRole="alert"
+									style={styles.error}>
+									{connectionError}
+								</Text>
+							)}
+							{!live && (
+								<View style={styles.recoveryActions}>
+									<Action
+										title="Retry connection"
+										onPress={() => (rejection ? onAccessLoss(rejection) : session.current?.retry())}
+									/>
+									<Action
+										title="Switch server"
+										onPress={onSwitchServer}
+									/>
+								</View>
+							)}
+						</View>
+					)}
+					<View style={[styles.details, !detailsOpen && styles.hidden]}>
+						<ScrollView contentContainerStyle={styles.detailsContent}>
+							<Text style={styles.heading}>
+								Game {game.id} · {title}
+							</Text>
+							{snapshot && (
+								<>
+									<Text style={styles.caption}>{snapshot.timeline.phase}</Text>
+									{!live && syncedAt !== null && (
+										<Text style={styles.caption}>
+											Last synced {new Date(syncedAt).toLocaleString()}
+										</Text>
+									)}
+									{(phase === "hiding" || phase === "seeking") && (
+										<Text style={styles.label}>
+											{phase === "hiding" ? "Hiding phase" : "Seeking phase"}
+										</Text>
+									)}
+									<Text style={styles.label}>Players</Text>
+									{snapshot.players.map((player) => (
+										<Text
+											key={player.id}
+											style={styles.caption}>
+											{player.nickname} · {player.isOnline ? "Online" : "Offline"}
+										</Text>
+									))}
+								</>
+							)}
+							{game.datasetId !== undefined && (
+								<OfflineMapDownload
+									server={server}
+									nickname={nickname}
+									token={token}
+									datasetId={game.datasetId}
+									onPlan={setMapPlan}
+									preview={!snapshot}
+									loadArea
+								/>
+							)}
+							<Action
+								title="Share my position"
+								variant="primary"
+								style={styles.share}
+								onPress={sharePosition}
+								disabled={!live || !running || sharing}
+							/>
+						</ScrollView>
 					</View>
-				)}
-				{game.datasetId !== undefined && (
-					<OfflineMapDownload
-						server={server}
-						nickname={nickname}
-						token={token}
-						datasetId={game.datasetId}
-						onPlan={setMapPlan}
-						preview={!snapshot}
+					<Action
+						title={detailsOpen ? "Hide game details" : "Game details"}
+						onPress={() => setDetailsOpen(!detailsOpen)}
 					/>
-				)}
-				{!live && (
-					<Button
-						title="Retry connection"
-						onPress={() => (rejection ? onAccessLoss(rejection) : session.current?.retry())}
-					/>
-				)}
-				{!live && (
-					<Button
-						title="Switch server"
-						onPress={onSwitchServer}
-					/>
-				)}
-				{(recoveryError || error) && (
-					<Text
-						accessibilityRole="alert"
-						style={styles.error}>
-						{recoveryError || error}
-					</Text>
-				)}
-				<Button
-					title="Share my position"
-					onPress={sharePosition}
-					disabled={!live || !running || sharing}
-				/>
-				{locationMessage ? <Text style={styles.caption}>{locationMessage}</Text> : null}
-			</ScrollView>
-		</SafeAreaView>
+					{locationMessage ? <Text style={styles.notice}>{locationMessage}</Text> : null}
+				</View>
+			</SafeAreaView>
+		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	screen: { flex: 1, backgroundColor: "#101726" },
-	content: { width: "100%", maxWidth: 680, alignSelf: "center", padding: 24, gap: 16 },
-	heading: { color: "#f4f7ff", fontSize: 24, fontWeight: "700" },
-	label: { color: "#f4f7ff", fontSize: 16, fontWeight: "600" },
-	caption: { color: "#b9c5da", fontSize: 15 },
-	error: { color: "#ffb9b9", fontSize: 16 },
-	joining: { gap: 12, alignItems: "flex-start" },
+	screen: { flex: 1, backgroundColor: "#e9e6dd" },
+	overlay: { ...StyleSheet.absoluteFill, justifyContent: "space-between" },
+	toolbar: {
+		flexDirection: "row",
+		justifyContent: "space-between",
+		alignItems: "center",
+		paddingHorizontal: 20,
+		paddingTop: 8,
+		gap: 8,
+	},
+	badges: { flexDirection: "row", flexShrink: 1, flexWrap: "wrap", justifyContent: "flex-end", gap: 4 },
+	joining: { ...StyleSheet.absoluteFill, justifyContent: "center", alignItems: "center", gap: 12 },
+	logo: { width: 154, height: 154 },
+	joiningTitle: {
+		color: colors.ink,
+		fontFamily: fonts.bold,
+		fontSize: 29,
+		backgroundColor: "white",
+		borderRadius: 11,
+		paddingHorizontal: 16,
+		paddingVertical: 2,
+		overflow: "hidden",
+	},
+	bottom: { margin: 12, gap: 6 },
+	details: { maxHeight: 320, borderRadius: 20, backgroundColor: "white", overflow: "hidden" },
+	hidden: { display: "none" },
+	detailsContent: { padding: 16, gap: 8 },
+	heading: { color: colors.ink, fontFamily: fonts.bold, fontSize: 24 },
+	label: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
+	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
+	notice: {
+		color: colors.ink,
+		fontFamily: fonts.bold,
+		fontSize: 15,
+		padding: 9,
+		backgroundColor: "white",
+		borderRadius: 12,
+	},
+	recovery: { padding: 8, gap: 4, backgroundColor: "white", borderRadius: 12 },
+	recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center" },
+	error: { color: colors.error, fontFamily: fonts.bold, fontSize: 15 },
+	share: { alignSelf: "center", transform: [{ rotate: "0deg" }] },
 });

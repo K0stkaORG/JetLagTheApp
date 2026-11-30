@@ -1,6 +1,7 @@
 import type { GetDatasetResponse } from "@jetlag/shared-types";
-import { useEffect, useMemo, useState } from "react";
-import { Button, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { Action, colors, fonts } from "./Design";
 import GameMap from "./GameMap";
 import {
 	MAP_MARGIN_METERS,
@@ -19,7 +20,15 @@ export default function OfflineMapDownload({
 	token,
 	onPlan,
 	preview = false,
-}: DatasetMapScope & { token: string; onPlan?: (plan: MapPlan | null) => void; preview?: boolean }) {
+	loadArea = false,
+	renderPreview,
+}: DatasetMapScope & {
+	token: string;
+	onPlan?: (plan: MapPlan | null) => void;
+	preview?: boolean;
+	loadArea?: boolean;
+	renderPreview?: (plan: MapPlan | null, name?: string, offlineAction?: ReactNode) => ReactNode;
+}) {
 	const [expanded, setExpanded] = useState(false);
 	const [dataset, setDataset] = useState<GetDatasetResponse | null>(null);
 	const [info, setInfo] = useState<OfflineMapInfo>({ plan: null, status: "Not downloaded" });
@@ -27,6 +36,8 @@ export default function OfflineMapDownload({
 	const [error, setError] = useState("");
 	const [reload, setReload] = useState(0);
 	const [attempt, setAttempt] = useState(0);
+	const shouldLoad =
+		loadArea || Boolean(renderPreview) || (expanded && offlineMapsSupported && Boolean(offlineMapStyle));
 	const plan = useMemo(() => (dataset ? planOfflineMap(dataset) : info.plan), [dataset, info.plan]);
 
 	useEffect(() => {
@@ -54,7 +65,7 @@ export default function OfflineMapDownload({
 	}, [onPlan, plan]);
 
 	useEffect(() => {
-		if (!expanded || !offlineMapsSupported || !offlineMapStyle) return;
+		if (!shouldLoad) return;
 		let active = true;
 		void getDataset(server, token, datasetId)
 			.then((result) => {
@@ -66,9 +77,9 @@ export default function OfflineMapDownload({
 		return () => {
 			active = false;
 		};
-	}, [expanded, server, token, datasetId, attempt]);
+	}, [shouldLoad, server, token, datasetId, attempt]);
 
-	if (!offlineMapsSupported) return null;
+	if (!offlineMapsSupported) return renderPreview?.(plan, dataset?.metadata.name) ?? null;
 	const start = async () => {
 		if (!dataset || starting) return;
 		setStarting(true);
@@ -93,18 +104,21 @@ export default function OfflineMapDownload({
 		: (info.status === "Ready offline" && !matchesRevision) || (error && dataset)
 			? "Incomplete"
 			: info.status;
+	const offlineAction = (
+		<Action
+			title={expanded ? "Hide offline map" : "Offline map"}
+			onPress={() => {
+				if (!expanded) {
+					setError("");
+					if (shouldLoad && !dataset && error) setAttempt((value) => value + 1);
+				}
+				setExpanded(!expanded);
+			}}
+		/>
+	);
 	return (
 		<View style={styles.panel}>
-			<Button
-				title={expanded ? "Hide offline map" : "Offline map"}
-				onPress={() => {
-					if (!expanded) {
-						setError("");
-						setDataset(null);
-					}
-					setExpanded(!expanded);
-				}}
-			/>
+			{renderPreview ? renderPreview(plan, dataset?.metadata.name, offlineAction) : offlineAction}
 			{(expanded || status !== "Not downloaded") && (
 				<Text
 					accessibilityLiveRegion="polite"
@@ -146,7 +160,7 @@ export default function OfflineMapDownload({
 						</Text>
 					) : null}
 					{error && !dataset && (
-						<Button
+						<Action
 							title="Retry loading game area"
 							onPress={() => {
 								setError("");
@@ -154,8 +168,8 @@ export default function OfflineMapDownload({
 							}}
 						/>
 					)}
-					{dataset && plan && status !== "Ready offline" && (
-						<Button
+					{offlineMapStyle && dataset && plan && status !== "Ready offline" && (
+						<Action
 							title={status === "Incomplete" || error ? "Retry download" : "Download offline map"}
 							disabled={starting || status === "Downloading"}
 							onPress={start}
@@ -169,5 +183,5 @@ export default function OfflineMapDownload({
 
 const styles = StyleSheet.create({
 	panel: { gap: 8 },
-	caption: { color: "#b9c5da", fontSize: 15 },
+	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
 });

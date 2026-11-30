@@ -5,16 +5,30 @@ import { StyleSheet, Text, View } from "react-native";
 import { ONLINE_MAP_STYLE, type MapPlan } from "./offline-map-plan";
 import { offlineMapStyle } from "./offline-maps";
 
-export default function GameMap({ players, plan }: { players: JoinGameDataPacket["players"]; plan?: MapPlan | null }) {
+export default function GameMap({
+	players,
+	plan,
+	mode,
+}: {
+	players: JoinGameDataPacket["players"];
+	plan?: MapPlan | null;
+	mode?: "card" | "full";
+}) {
 	const [failed, setFailed] = useState(false);
 	const located = players.filter((player) => isPointValid(player.position.cords));
 	const center = located[0]?.position.cords.coordinates;
 	const [west, south, east, north] = plan?.bounds ?? [0, 0, 0, 0];
 
 	return (
-		<View style={styles.frame}>
+		<View style={mode ? styles.fill : styles.frame}>
 			<Map
 				style={styles.map}
+				androidView={mode ? "texture" : "surface"}
+				dragPan={mode !== "card"}
+				touchZoom={mode !== "card"}
+				doubleTapZoom={mode !== "card"}
+				touchPitch={mode !== "card"}
+				touchRotate={mode !== "card"}
 				mapStyle={offlineMapStyle ?? ONLINE_MAP_STYLE}
 				onDidFailLoadingMap={() => setFailed(true)}
 				onDidFinishLoadingMap={() => setFailed(false)}>
@@ -31,15 +45,15 @@ export default function GameMap({ players, plan }: { players: JoinGameDataPacket
 						data={plan.area}>
 						<Layer
 							type="fill"
-							paint={{ "fill-color": "#294dca", "fill-opacity": 0.18 }}
+							paint={{ "fill-color": "#624be3", "fill-opacity": 0.36 }}
 						/>
 						<Layer
 							type="line"
-							paint={{ "line-color": "#294dca", "line-width": 2 }}
+							paint={{ "line-color": "#624be3", "line-width": 2 }}
 						/>
 					</GeoJSONSource>
 				)}
-				{plan && (
+				{plan && !mode && (
 					<GeoJSONSource
 						id="offline-coverage"
 						data={{
@@ -56,7 +70,7 @@ export default function GameMap({ players, plan }: { players: JoinGameDataPacket
 						}}>
 						<Layer
 							type="line"
-							paint={{ "line-color": "#294dca", "line-width": 2, "line-dasharray": [3, 3] }}
+							paint={{ "line-color": "#624be3", "line-width": 2, "line-dasharray": [3, 3] }}
 						/>
 					</GeoJSONSource>
 				)}
@@ -75,7 +89,7 @@ export default function GameMap({ players, plan }: { players: JoinGameDataPacket
 						type="circle"
 						paint={{
 							"circle-radius": 7,
-							"circle-color": "#294dca",
+							"circle-color": "#624be3",
 							"circle-stroke-width": 2,
 							"circle-stroke-color": "#fff",
 						}}
@@ -89,6 +103,7 @@ export default function GameMap({ players, plan }: { players: JoinGameDataPacket
 
 const styles = StyleSheet.create({
 	frame: { height: 320, overflow: "hidden", borderRadius: 8 },
+	fill: { ...StyleSheet.absoluteFill, overflow: "hidden" },
 	map: { flex: 1 },
 	message: { position: "absolute", top: 8, left: 8, padding: 8, color: "#fff", backgroundColor: "#1e2b42" },
 });

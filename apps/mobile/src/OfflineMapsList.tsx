@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { Action, colors, fonts } from "./Design";
 import type { OfflineMapListItem } from "./offline-map-plan";
 import { listOfflineMaps, offlineMapsSupported, removeOfflineMap } from "./offline-maps";
 
@@ -53,7 +54,7 @@ export default function OfflineMapsList({
 	};
 	return (
 		<View style={styles.panel}>
-			<Button
+			<Action
 				title={open ? "Hide saved maps" : "Manage offline maps"}
 				onPress={() => setOpen(!open)}
 			/>
@@ -69,7 +70,7 @@ export default function OfflineMapsList({
 								Version {item.version} · {item.status}
 								{item.updateStatus ? ` · Update ${item.updateStatus.toLowerCase()}` : ""}
 							</Text>
-							<Button
+							<Action
 								title="Remove offline map"
 								accessibilityLabel={`Remove offline map for ${item.name}`}
 								disabled={
@@ -96,6 +97,6 @@ export default function OfflineMapsList({
 
 const styles = StyleSheet.create({
 	panel: { gap: 8 },
-	title: { color: "#f4f7ff", fontSize: 16, fontWeight: "600" },
-	caption: { color: "#b9c5da", fontSize: 15 },
+	title: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
+	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
 });
