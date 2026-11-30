@@ -37,6 +37,7 @@ const passthroughEnvVars = [
 	"JETLAG_UPLOAD_KEY_ALIAS",
 	"JETLAG_UPLOAD_KEY_PASSWORD",
 	"PREBUILD",
+	"BUILD_AAB",
 ];
 
 for (const envVar of passthroughEnvVars) {
