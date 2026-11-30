@@ -35,6 +35,8 @@ export default function GameMap({
 	const insets = useSafeAreaInsets();
 	const bottom = insets.bottom + bottomOverlay + 12;
 	const right = insets.right + 12;
+	// MapLibre adds the system insets when positioning its compass.
+	const compassPosition = { bottom: bottomOverlay + 12 + 48 + 8, right: 12 };
 	const gameBounds = useMemo(() => areaBounds(gameArea), [gameArea]);
 	const possibleBounds = useMemo(() => areaBounds(possibleArea), [possibleArea]);
 	const areas: AreaTarget[] = [
@@ -157,8 +159,8 @@ export default function GameMap({
 			<Map
 				ref={map}
 				compass={mode === "full"}
-				compassPosition={mode === "full" ? { bottom: bottom + 56, right } : undefined}
-				compassHiddenFacingNorth={false}
+				compassPosition={mode === "full" ? compassPosition : undefined}
+				compassHiddenFacingNorth
 				onRegionWillChange={
 					mode === "full"
 						? ({ nativeEvent }) => {
