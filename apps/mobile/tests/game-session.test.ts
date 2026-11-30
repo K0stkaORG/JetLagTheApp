@@ -171,6 +171,71 @@ test("temporary connection failure retries while explicit access rejections stop
 	}
 });
 
+test("foreground sharing waits for live play and discards a fix across a pause and resume", async () => {
+	const http = createServer();
+	const server = new Server(http);
+	http.listen(0, "127.0.0.1");
+	await once(http, "listening");
+	const address = http.address();
+	assert(address && typeof address !== "string");
+	const connected = once(server, "connection", { signal: AbortSignal.timeout(5000) });
+	const views: GameSessionView[] = [];
+	const firstFix = Promise.withResolvers<{ type: "Point"; coordinates: [number, number] }>();
+	let reads = 0;
+	const snapshot: SavedGameView["snapshot"] = {
+		game: { id: 42, type: "hideAndSeek", settings: {} },
+		timeline: { sync: new Date(), phase: "in-progress", gameTime: 1000 },
+		players: [
+			{
+				id: 1,
+				nickname: "Runner",
+				colors: { light: "#fff", dark: "#000" },
+				isOnline: true,
+				position: { cords: { type: "Point", coordinates: [0, 0] }, gameTime: 0 },
+			},
+		],
+		state: { gamePhase: "hiding" },
+	};
+	const host = `http://127.0.0.1:${address.port}`;
+	const session = openGameSession(
+		host,
+		"fixture-token",
+		42,
+		(view) => views.push(view),
+		{
+			scope: { server: host, nickname: "Runner", game: { id: 42, type: "hideAndSeek", selectionId: "fixture" } },
+			snapshot,
+			syncedAt: Date.now(),
+			clockAt: Date.now(),
+		},
+		"Runner",
+		() => (++reads === 1 ? firstFix.promise : { type: "Point", coordinates: [15, 51] }),
+	);
+
+	try {
+		const [socket] = await connected;
+		session.setLocationForeground(true);
+		assert.equal(views.at(-1)?.live, false);
+		assert.equal(reads, 0);
+		socket.emit("general.game.joinDataPacket", snapshot);
+		await waitFor(() => reads === 1);
+		socket.emit("general.timeline.pause", { gameTime: 1000, sync: new Date() });
+		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "paused");
+		socket.emit("general.timeline.resume", { gameTime: 1000, sync: new Date() });
+		await waitFor(() => views.at(-1)?.snapshot?.timeline.phase === "in-progress");
+		const received = once(socket, "general.player.positionUpdate", { signal: AbortSignal.timeout(5000) });
+		firstFix.resolve({ type: "Point", coordinates: [14, 50] });
+		const [data] = await received;
+		assert.deepEqual(data, { cords: { type: "Point", coordinates: [15, 51] } });
+		assert.equal(views.at(-1)?.lastPositionConfirmedAt, null);
+		socket.emit("general.player.positionUpdate", { userId: 1, cords: data.cords, gameTime: 1500 });
+		await waitFor(() => Boolean(views.at(-1)?.lastPositionConfirmedAt));
+	} finally {
+		session.close();
+		await server.close();
+	}
+});
+
 async function waitFor(condition: () => boolean) {
 	const timeout = Date.now() + 5000;
 	while (!condition()) {

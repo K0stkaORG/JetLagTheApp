@@ -1,4 +1,4 @@
-import { StrictMultiPolygon, type LobbyListResponse, type Polygon } from "@jetlag/shared-types";
+import { StrictMultiPolygon, type LobbyListResponse, type Point, type Polygon } from "@jetlag/shared-types";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,7 +33,10 @@ export default function GameScreen({
 	recoveryError: string;
 	onAccessLoss: (reason: GameAccessRejection) => void;
 }) {
-	const [{ snapshot, error, clockReceivedAt, live, syncedAt, rejection }, setView] = useState<GameSessionView>({
+	const [
+		{ snapshot, error, clockReceivedAt, live, syncedAt, rejection, locationMessage, lastPositionConfirmedAt },
+		setView,
+	] = useState<GameSessionView>({
 		snapshot: null,
 		error: null,
 		clockReceivedAt: 0,
@@ -48,13 +51,12 @@ export default function GameScreen({
 	const possibleGeometry = snapshot?.game.type === "hideAndSeek" ? snapshot.state.allPossibleHidingSpots : null;
 	const possibleArea = useMemo(() => StrictMultiPolygon.safeParse(possibleGeometry).data, [possibleGeometry]);
 	const [detailsOpen, setDetailsOpen] = useState(false);
-	const [sharing, setSharing] = useState(false);
-	const [locationMessage, setLocationMessage] = useState("");
 	const [now, setNow] = useState(() => performance.now());
 	const running = snapshot?.timeline.phase === "in-progress";
 
 	useEffect(() => {
 		let active = true;
+		let requestPermission = true;
 		const scope = { server, nickname, game };
 		void loadSavedGame(scope).then((saved) => {
 			if (!active) return;
@@ -74,9 +76,20 @@ export default function GameScreen({
 				},
 				saved,
 				nickname,
+				async (signal) => {
+					let permission = await Location.getForegroundPermissionsAsync();
+					if (!signal.aborted && !permission.granted && permission.canAskAgain && requestPermission) {
+						requestPermission = false;
+						permission = await Location.requestForegroundPermissionsAsync();
+					}
+					if (!permission.granted) throw new Error("Allow location access to share your position.");
+					return readFreshPosition(signal);
+				},
 			);
+			session.current.setLocationForeground(AppState.currentState === "active");
 		});
 		const foreground = AppState.addEventListener("change", (state) => {
+			session.current?.setLocationForeground(state === "active");
 			if (state === "active") session.current?.retryIfWaiting();
 		});
 		return () => {
@@ -100,33 +113,6 @@ export default function GameScreen({
 		const timer = setInterval(() => setNow(performance.now()), 1000);
 		return () => clearInterval(timer);
 	}, [running]);
-
-	const sharePosition = async () => {
-		const current = session.current;
-		if (!current || sharing) return;
-		setSharing(true);
-		setLocationMessage("");
-		try {
-			const sent = await current.sendPosition(async () => {
-				const permission = await Location.requestForegroundPermissionsAsync();
-				if (!permission.granted) throw new Error("Allow location access to share your position.");
-				const { coords } = await Location.getCurrentPositionAsync();
-				return { type: "Point", coordinates: [coords.longitude, coords.latitude] };
-			});
-			if (session.current === current) {
-				if (sent === "unknown")
-					setLocationMessage(
-						"Position update outcome unknown. Check the refreshed game before trying again.",
-					);
-				else if (!sent) setLocationMessage("Position was not sent. Wait for the game to reconnect.");
-			}
-		} catch (error) {
-			if (session.current === current)
-				setLocationMessage(error instanceof Error ? error.message : "Could not read your position.");
-		} finally {
-			if (session.current === current) setSharing(false);
-		}
-	};
 
 	const elapsed = snapshot ? snapshot.timeline.gameTime + (running ? Math.max(0, now - clockReceivedAt) : 0) : 0;
 	const phase = snapshot?.state.gamePhase;
@@ -263,13 +249,11 @@ export default function GameScreen({
 									loadArea
 								/>
 							)}
-							<Action
-								title="Share my position"
-								variant="primary"
-								style={styles.share}
-								onPress={sharePosition}
-								disabled={!live || !running || sharing}
-							/>
+							{running && live && !locationMessage && lastPositionConfirmedAt != null && (
+								<Text style={styles.caption}>
+									Location shared at {new Date(lastPositionConfirmedAt).toLocaleTimeString()}
+								</Text>
+							)}
 						</ScrollView>
 					</View>
 					<Action
@@ -283,11 +267,55 @@ export default function GameScreen({
 							{cameraMessage}
 						</Text>
 					) : null}
-					{locationMessage ? <Text style={styles.notice}>{locationMessage}</Text> : null}
+					{running && (locationMessage || !live) && (
+						<Text
+							accessibilityLiveRegion="polite"
+							style={styles.notice}>
+							{live ? locationMessage : "Location sharing is waiting for the game connection."}
+							{lastPositionConfirmedAt != null &&
+								` Last confirmed at ${new Date(lastPositionConfirmedAt).toLocaleTimeString()}.`}
+						</Text>
+					)}
 				</View>
 			</SafeAreaView>
 		</View>
 	);
+}
+
+async function readFreshPosition(signal: AbortSignal) {
+	const startedAt = Date.now();
+	const unavailable = "Device location is unavailable.";
+	let subscription: Location.LocationSubscription | undefined;
+	let finished = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let abort: (() => void) | undefined;
+	try {
+		return await new Promise<Point>((resolve, reject) => {
+			abort = () => reject(new Error(unavailable));
+			if (signal.aborted) return abort();
+			signal.addEventListener("abort", abort);
+			timer = setTimeout(abort, 15000);
+			void Location.watchPositionAsync(
+				{ accuracy: Location.Accuracy.Balanced },
+				(fix) => {
+					if (fix.timestamp < startedAt) return;
+					resolve({ type: "Point", coordinates: [fix.coords.longitude, fix.coords.latitude] });
+				},
+				() => reject(new Error(unavailable)),
+			).then(
+				(watcher) => {
+					if (finished) watcher.remove();
+					else subscription = watcher;
+				},
+				() => reject(new Error(unavailable)),
+			);
+		});
+	} finally {
+		finished = true;
+		clearTimeout(timer);
+		if (abort) signal.removeEventListener("abort", abort);
+		subscription?.remove();
+	}
 }
 
 const styles = StyleSheet.create({
@@ -332,5 +360,4 @@ const styles = StyleSheet.create({
 	recovery: { padding: 8, gap: 4, backgroundColor: "white", borderRadius: 12 },
 	recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center" },
 	error: { color: colors.error, fontFamily: fonts.bold, fontSize: 15 },
-	share: { alignSelf: "center", transform: [{ rotate: "0deg" }] },
 });
