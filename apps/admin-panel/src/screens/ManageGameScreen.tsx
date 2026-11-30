@@ -6,6 +6,7 @@ import StatusBadge, { LiveDot } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import UserAvatar from "@/components/UserAvatar";
 import { useServer } from "@/lib/server";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -214,12 +215,9 @@ const ManageGameScreen = () => {
 									<div
 										key={player.userId}
 										className="bg-muted/20 flex items-center gap-2 rounded-sm border px-3 py-1.5 text-xs font-medium">
-										<div
-											className="size-2.5 shrink-0 rounded-full"
-											style={{
-												backgroundColor: player.colors.light,
-												boxShadow: `0 0 0 1.5px ${player.colors.dark}`,
-											}}
+										<UserAvatar
+											colors={player.colors}
+											compact
 										/>
 										<span>{player.nickname}</span>
 										{player.isOnline && <LiveDot />}
@@ -265,12 +263,9 @@ const ManageGameScreen = () => {
 																		key={u.id}
 																		value={u.id.toString()}>
 																		<div className="flex items-center gap-2 text-xs">
-																			<div
-																				className="ml-1 size-2 rounded-full"
-																				style={{
-																					backgroundColor: u.colors.light,
-																					boxShadow: `0 0 0 1px ${u.colors.dark}`,
-																				}}
+																			<UserAvatar
+																				colors={u.colors}
+																				compact
 																			/>
 																			<span>{u.nickname}</span>
 																		</div>

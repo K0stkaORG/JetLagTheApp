@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useAuthContext } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, FileChartColumn, Gamepad2, LayoutDashboard, LogOut, MapPinned } from "lucide-react";
+import { ArrowLeft, FileChartColumn, Gamepad2, LayoutDashboard, LogOut, MapPinned, Users } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { UpdateButton } from "./UpdatePrompt";
 
@@ -25,6 +25,7 @@ const ScreenTemplate = ({
 	const navItems = [
 		{ path: "/panel/games", label: "Games", icon: Gamepad2 },
 		{ path: "/panel/datasets", label: "Datasets", icon: MapPinned },
+		{ path: "/panel/users", label: "Users", icon: Users },
 		{ path: "/panel/status", label: "Status", icon: FileChartColumn },
 	];
 

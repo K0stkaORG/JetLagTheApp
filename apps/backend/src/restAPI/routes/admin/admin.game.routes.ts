@@ -1,4 +1,4 @@
-import { GameSessions, GameStates, Games, asc, db, desc, eq } from "@/db";
+import { GameAccess, GameSessions, GameStates, Games, activeUserIds, asc, db, desc, eq, inArray } from "@/db";
 import {
 	AdminAddPlayerRequest,
 	AdminCreateGameRequest,
@@ -62,8 +62,9 @@ adminGamesRouter.get(
 					limit: 1,
 				},
 				gameAccess: {
+					where: inArray(GameAccess.userId, activeUserIds()),
 					columns: {
-						id: true,
+						userId: true,
 					},
 				},
 			},
@@ -83,7 +84,7 @@ adminGamesRouter.get(
 				},
 				timeline: server ? server.timeline.state : getOfflineTimeline(game.gameSessions[0]?.startedAt),
 				players: {
-					online: server ? server.players.filter((player) => player.isOnline).length : 0,
+					online: game.gameAccess.filter(({ userId }) => server?.players.get(userId)?.isOnline).length,
 					total: game.gameAccess.length,
 				},
 			};
@@ -129,6 +130,7 @@ adminGamesRouter.post(
 					limit: 1,
 				},
 				gameAccess: {
+					where: inArray(GameAccess.userId, activeUserIds()),
 					columns: {},
 					with: {
 						user: {
@@ -156,12 +158,14 @@ adminGamesRouter.post(
 				version: game.dataset.version,
 			},
 			timeline: server ? server.timeline.state : getOfflineTimeline(game.gameSessions[0]?.startedAt),
-			players: game.gameAccess.map((access) => ({
-				userId: access.user.id,
-				nickname: access.user.nickname,
-				colors: access.user.colors,
-				isOnline: server?.players.get(access.user.id)?.isOnline ?? false,
-			})),
+			players: game.gameAccess
+				.map((access) => ({
+					userId: access.user.id,
+					nickname: access.user.nickname,
+					colors: access.user.colors,
+					isOnline: server?.players.get(access.user.id)?.isOnline ?? false,
+				}))
+				.sort((a, b) => a.nickname.localeCompare(b.nickname)),
 			settings: game.gameSettings!.data,
 			state: game.gameStates[0]!.data,
 		};

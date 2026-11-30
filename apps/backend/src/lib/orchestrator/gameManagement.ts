@@ -8,6 +8,7 @@ import {
 	GameStates,
 	Games,
 	Users,
+	activeUser,
 	and,
 	db,
 	eq,
@@ -60,7 +61,7 @@ export async function scheduleNewGame(
 
 	if (playerUserIds.length > 0) {
 		const usersIds = await db.query.Users.findMany({
-			where: inArray(Users.id, playerUserIds),
+			where: and(inArray(Users.id, playerUserIds), activeUser),
 			columns: {
 				id: true,
 			},
@@ -134,7 +135,7 @@ export async function scheduleNewGame(
 
 export async function addPlayerToGame(this: Orchestrator, gameId: Game["id"], userId: User["id"]): Promise<void> {
 	const user = await db.query.Users.findFirst({
-		where: eq(Users.id, userId),
+		where: and(eq(Users.id, userId), activeUser),
 		columns: {},
 		with: {
 			gameAccess: {

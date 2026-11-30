@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import z, { ZodType } from "zod";
 
-import { Auth } from "@/lib/auth";
+import { Auth, isUserActive } from "@/lib/auth";
 import { AuthenticationError } from "@/lib/errors";
 import { User } from "@jetlag/shared-types";
 import { RouteHandler } from "./validation";
@@ -22,7 +22,7 @@ export const ProtectedRouteHandler = <Schema extends ZodType | null, ResponseTyp
 
 		const userId = await Auth.jwt.verify(token);
 
-		if (!userId) throw new AuthenticationError(req.ip ?? "unknown");
+		if (!userId || !(await isUserActive(userId))) throw new AuthenticationError(req.ip ?? "unknown");
 
 		return handler(userId, data, req, res);
 	});

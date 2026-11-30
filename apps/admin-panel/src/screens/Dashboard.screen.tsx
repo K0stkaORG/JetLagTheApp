@@ -1,6 +1,6 @@
 import AdminCard from "@/components/AdminCard";
 import ScreenTemplate from "@/components/ScreenTemplate";
-import { FileChartColumn, Gamepad2, MapPinned } from "lucide-react";
+import { FileChartColumn, Gamepad2, MapPinned, Users } from "lucide-react";
 
 const DashboardScreen = () => {
 	return (
@@ -20,8 +20,8 @@ const DashboardScreen = () => {
 							Manage your <span className="text-primary">JetLag Server</span>
 						</h1>
 						<p className="text-xs leading-relaxed text-white/55 md:text-sm">
-							Welcome to the JetLag Admin Panel! Here you can manage your games, datasets, and monitor
-							server status.
+							Welcome to the JetLag Admin Panel! Manage games, datasets, and users, and monitor server
+							status.
 						</p>
 					</div>
 				</div>
@@ -46,6 +46,15 @@ const DashboardScreen = () => {
 						<p className="text-xs leading-relaxed text-white/60">
 							Manage custom game datasets - maps, assets, game configurations, and more.
 						</p>
+					</AdminCard>
+
+					<AdminCard
+						href="/panel/users"
+						icon={Users}
+						watermarkIcon={Users}
+						title="Users"
+						ctaText="Open Users">
+						<p className="text-xs leading-relaxed text-white/60">View users and edit their profiles.</p>
 					</AdminCard>
 
 					<AdminCard
