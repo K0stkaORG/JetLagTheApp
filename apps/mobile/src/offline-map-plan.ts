@@ -28,7 +28,7 @@ export function offlineMapStatus(
 	plan: MapPlan | null,
 	failed = false,
 ) {
-	if (failed) return "Incomplete";
+	if (failed && info.status !== "Ready offline") return "Incomplete";
 	if (info.status !== "Ready offline" || version === undefined) return info.status;
 	const saved = info.plan;
 	return version === info.version &&

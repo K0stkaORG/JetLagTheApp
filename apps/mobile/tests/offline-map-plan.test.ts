@@ -58,7 +58,9 @@ test("only shows an offline map as ready when it covers the current dataset revi
 	const saved = { status: "Ready offline" as const, version: 2, plan };
 	assert.equal(offlineMapStatus(saved, 2, plan), "Ready offline");
 	assert.equal(offlineMapStatus(saved, undefined, null), "Ready offline");
+	assert.equal(offlineMapStatus(saved, undefined, null, true), "Ready offline");
 	assert.equal(offlineMapStatus(saved, 3, plan), "Incomplete");
+	assert.equal(offlineMapStatus(saved, 3, plan, true), "Incomplete");
 	assert.equal(offlineMapStatus(saved, 2, { ...plan, maxZoom: 15 }), "Incomplete");
 	assert.equal(offlineMapStatus(saved, 2, null), "Incomplete");
 });
