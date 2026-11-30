@@ -92,7 +92,7 @@ export default function OfflineMapDownload({
 		};
 	}, [shouldLoad, server, token, datasetId, attempt]);
 
-	const status = starting ? "Downloading" : offlineMapStatus(info, dataset?.version, plan);
+	const status = starting ? "Downloading" : offlineMapStatus(info, dataset?.version, plan, Boolean(error));
 	const statusLabel =
 		status === "Downloading" && info.percentage !== undefined
 			? `Downloading · ${Math.floor(info.percentage)}%`
@@ -115,7 +115,6 @@ export default function OfflineMapDownload({
 			await downloadOfflineMap({ server, nickname, datasetId }, dataset);
 		} catch {
 			setError("The offline map download could not start. Try again.");
-			setInfo({ plan, status: "Incomplete" });
 		} finally {
 			setStarting(false);
 			setReload((value) => value + 1);
@@ -131,7 +130,7 @@ export default function OfflineMapDownload({
 				: status === "Downloading"
 					? statusLabel
 					: "Download offline map";
-	const offlineAction = (canDownload || status === "Ready offline" || status === "Downloading") && (
+	const offlineAction = (canDownload || status !== "Not downloaded") && (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel={expanded ? "Hide offline map details" : actionLabel}

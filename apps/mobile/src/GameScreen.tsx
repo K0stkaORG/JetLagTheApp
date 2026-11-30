@@ -80,51 +80,67 @@ export default function GameScreen({
 		async function refreshBackground(request = false) {
 			const current = session.current;
 			if (!supportsBackgroundLocation || !current || !backgroundEligible || refreshingBackground) return;
+			const isCurrent = () => active && current === session.current && backgroundEligible;
+			const limited = "Location sharing is limited to when JetLag is open.";
+			const unavailable = "Background location is unavailable. Sharing can continue while JetLag is open.";
+			const disable = (status: string) => {
+				if (!isCurrent()) return;
+				current.setLocationBackgroundAllowed(false);
+				setBackgroundStatus(status);
+			};
 			refreshingBackground = true;
 			try {
 				const foregroundPermission = await Location.getForegroundPermissionsAsync();
 				let permission = await Location.getBackgroundPermissionsAsync();
-				if (!active || current !== session.current || !backgroundEligible) return;
-				if (request) {
+				if (!isCurrent()) return;
+				if (request && AppState.currentState === "active") {
 					if (foregroundPermission.granted && !permission.granted && permission.canAskAgain) {
 						permission = await Location.requestBackgroundPermissionsAsync();
 					} else {
 						await Linking.openSettings();
 					}
 				}
-				if (!active || current !== session.current || !backgroundEligible) return;
+				if (!isCurrent()) return;
 				if (!foregroundPermission.granted || !permission.granted) {
-					current.setLocationBackgroundAllowed(false);
-					setBackgroundStatus("Location sharing is limited to when JetLag is open.");
+					disable(limited);
 					await setBackgroundLocation();
 					return;
 				}
-				if (AppState.currentState !== "active") return;
-				await setBackgroundLocation(async (fix) => {
-					try {
-						if (!(await Location.getBackgroundPermissionsAsync()).granted) {
-							current.setLocationBackgroundAllowed(false);
-							if (active && current === session.current && backgroundEligible) {
-								setBackgroundStatus("Location sharing is limited to when JetLag is open.");
+				if (!(await Location.hasServicesEnabledAsync())) {
+					if (!isCurrent()) return;
+					disable(unavailable);
+					await setBackgroundLocation();
+					return;
+				}
+				if (!isCurrent()) return;
+				const started = await setBackgroundLocation({
+					onError: () => disable(unavailable),
+					async receiveFix(fix) {
+						if (!isCurrent()) return;
+						try {
+							const permission = await Location.getBackgroundPermissionsAsync();
+							if (!isCurrent()) return;
+							if (!permission.granted) {
+								disable(limited);
 								await setBackgroundLocation();
+								return;
 							}
-							return;
+							await current.shareBackgroundPosition(
+								{ type: "Point", coordinates: [fix.coords.longitude, fix.coords.latitude] },
+								fix.timestamp,
+							);
+						} catch {
+							// A fix without verifiable permission is dropped.
 						}
-						await current.shareBackgroundPosition(
-							{ type: "Point", coordinates: [fix.coords.longitude, fix.coords.latitude] },
-							fix.timestamp,
-						);
-					} catch {
-						// A fix without verifiable permission is dropped.
-					}
+					},
 				});
-				if (!active || current !== session.current || !backgroundEligible) return;
-				current.setLocationBackgroundAllowed(true);
-				setBackgroundStatus("Background location is enabled during live play.");
+				if (!isCurrent()) return;
+				current.setLocationBackgroundAllowed(started);
+				setBackgroundStatus(started ? "Background location is enabled during live play." : limited);
 			} catch {
-				if (!active || current !== session.current || !backgroundEligible) return;
-				current.setLocationBackgroundAllowed(false);
-				setBackgroundStatus("Background location is unavailable. Sharing can continue while JetLag is open.");
+				if (!isCurrent()) return;
+				disable(unavailable);
+				await setBackgroundLocation().catch(() => undefined);
 			} finally {
 				refreshingBackground = false;
 			}
@@ -151,7 +167,7 @@ export default function GameScreen({
 						// Keep the native listener through pauses and reconnects so delivery can resume
 						// while backgrounded. The session rejects fixes outside live running play.
 						backgroundEligible = true;
-						if (AppState.currentState === "active") void refreshBackground();
+						void refreshBackground();
 					}
 					if (view.rejection) {
 						onAccessLoss(view.rejection);

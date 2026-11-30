@@ -180,8 +180,12 @@ export default function Lobby({
 						onMomentumScrollEnd={(event) =>
 							select(Math.round(event.nativeEvent.contentOffset.x / cardWidth))
 						}
+						onScrollBeginDrag={() => {
+							draggingPager.current = pagerKey;
+						}}
 						onScrollEndDrag={(event) => {
 							if (draggingPager.current !== pagerKey) return;
+							draggingPager.current = null;
 							const x = event.nativeEvent.contentOffset.x;
 							if (
 								Math.abs(x - Math.round(x / cardWidth) * cardWidth) < 1 &&

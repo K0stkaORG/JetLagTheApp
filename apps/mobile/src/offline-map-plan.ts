@@ -22,7 +22,13 @@ export type OfflineMapInfo = {
 	version?: number;
 };
 
-export function offlineMapStatus(info: OfflineMapInfo, version: number | undefined, plan: MapPlan | null) {
+export function offlineMapStatus(
+	info: OfflineMapInfo,
+	version: number | undefined,
+	plan: MapPlan | null,
+	failed = false,
+) {
+	if (failed) return "Incomplete";
 	if (info.status !== "Ready offline" || version === undefined) return info.status;
 	const saved = info.plan;
 	return version === info.version &&

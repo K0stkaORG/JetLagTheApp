@@ -62,3 +62,10 @@ test("only shows an offline map as ready when it covers the current dataset revi
 	assert.equal(offlineMapStatus(saved, 2, { ...plan, maxZoom: 15 }), "Incomplete");
 	assert.equal(offlineMapStatus(saved, 2, null), "Incomplete");
 });
+
+test("keeps a failed dataset load or download start incomplete after an empty storage read", () => {
+	const empty = { status: "Not downloaded" as const, plan: null };
+	assert.equal(offlineMapStatus(empty, undefined, null, true), "Incomplete");
+	assert.equal(offlineMapStatus(empty, 1, null, true), "Incomplete");
+	assert.equal(offlineMapStatus(empty, undefined, null), "Not downloaded");
+});

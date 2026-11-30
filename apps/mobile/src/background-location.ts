@@ -1,38 +1,50 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 
 const taskName = "jetlag-live-game-location";
-type ReceiveFix = (fix: Location.LocationObject) => Promise<unknown>;
+type BackgroundListener = {
+	receiveFix: (fix: Location.LocationObject) => Promise<unknown>;
+	onError: () => void;
+};
 
-let receiveFix: ReceiveFix | undefined;
+let listener: BackgroundListener | undefined;
 let registration = Promise.resolve();
 
 export const supportsBackgroundLocation = Platform.OS === "android" || Platform.OS === "ios";
 
 if (supportsBackgroundLocation) {
 	TaskManager.defineTask<{ locations: Location.LocationObject[] }>(taskName, async ({ data, error }) => {
-		const receive = receiveFix;
-		if (!receive || error || !data) return;
+		const current = listener;
+		if (!current) return;
+		if (error) {
+			current.onError();
+			await setBackgroundLocation().catch(() => undefined);
+			return;
+		}
+		if (!data) return;
 		const latest = data.locations.reduce<Location.LocationObject | undefined>(
 			(fix, next) => (!fix || next.timestamp > fix.timestamp ? next : fix),
 			undefined,
 		);
-		if (latest) await receive(latest);
+		if (latest) await current.receiveFix(latest);
 	});
 }
 
-export function setBackgroundLocation(receive?: ReceiveFix) {
-	receiveFix = receive;
-	if (!supportsBackgroundLocation) return Promise.resolve();
+export function setBackgroundLocation(next?: BackgroundListener): Promise<boolean> {
+	listener = next;
+	if (!supportsBackgroundLocation) return Promise.resolve(false);
 	const update = registration.then(async () => {
-		if (receive !== receiveFix) return;
+		if (next !== listener) return false;
 		if (!(await TaskManager.isAvailableAsync())) {
-			if (receive) throw new Error("Background location is unavailable.");
-			return;
+			if (next) throw new Error("Background location is unavailable.");
+			return false;
 		}
 		const started = await Location.hasStartedLocationUpdatesAsync(taskName);
-		if (receive && !started) {
+		if (next !== listener) return false;
+		if (next && !started) {
+			// Android requires a visible activity to start the location foreground service.
+			if (Platform.OS === "android" && AppState.currentState !== "active") return false;
 			await Location.startLocationUpdatesAsync(taskName, {
 				accuracy: Location.Accuracy.Balanced,
 				timeInterval: 5000,
@@ -44,10 +56,14 @@ export function setBackgroundLocation(receive?: ReceiveFix) {
 					killServiceOnDestroy: true,
 				},
 			});
-		} else if (!receive && started) {
+		} else if (!next && started) {
 			await Location.stopLocationUpdatesAsync(taskName);
 		}
+		return next !== undefined && next === listener;
 	});
-	registration = update.catch(() => undefined);
+	registration = update.then(
+		() => undefined,
+		() => undefined,
+	);
 	return update;
 }
