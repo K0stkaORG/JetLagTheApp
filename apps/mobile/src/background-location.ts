@@ -10,6 +10,7 @@ type BackgroundListener = {
 
 let listener: BackgroundListener | undefined;
 let registration = Promise.resolve();
+let startedInProcess = false;
 
 export const supportsBackgroundLocation = Platform.OS === "android" || Platform.OS === "ios";
 
@@ -42,11 +43,12 @@ export function setBackgroundLocation(next?: BackgroundListener): Promise<boolea
 		}
 		const started = await Location.hasStartedLocationUpdatesAsync(taskName);
 		if (next !== listener) return false;
-		if (next && !started) {
+		// Android can restore the task after a restart without its foreground service.
+		if (next && (!started || (Platform.OS === "android" && !startedInProcess))) {
 			// Android requires a visible activity to start the location foreground service.
 			if (Platform.OS === "android" && AppState.currentState !== "active") return false;
 			await Location.startLocationUpdatesAsync(taskName, {
-				accuracy: Location.Accuracy.Balanced,
+				accuracy: Location.Accuracy.High,
 				timeInterval: 5000,
 				pausesUpdatesAutomatically: false,
 				showsBackgroundLocationIndicator: true,
@@ -56,8 +58,10 @@ export function setBackgroundLocation(next?: BackgroundListener): Promise<boolea
 					killServiceOnDestroy: true,
 				},
 			});
+			startedInProcess = true;
 		} else if (!next && started) {
 			await Location.stopLocationUpdatesAsync(taskName);
+			startedInProcess = false;
 		}
 		return next !== undefined && next === listener;
 	});
