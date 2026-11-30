@@ -1,14 +1,17 @@
 import { distanceMeters, isPointValid, toPoint } from "@jetlag/shared-types";
 import { Camera, GeoJSONSource, Layer, Map, type CameraRef, type MapRef } from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
-import { useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { GameMapProps } from "./GameMap";
 import MapCameraControls, { type AreaTarget } from "./MapCameraControls";
 import { areaBounds } from "./map-camera";
 import { ONLINE_MAP_STYLE } from "./offline-map-plan";
 import { offlineMapStyle } from "./offline-maps";
+
+const locationMaxAge = 30_000;
+const locationOptions = { accuracy: Location.Accuracy.High, timeInterval: 3000 };
 
 export default function GameMap({
 	players,
@@ -20,14 +23,15 @@ export default function GameMap({
 	onCameraMessage,
 }: GameMapProps) {
 	const [failed, setFailed] = useState(false);
-	const [bearing, setBearing] = useState(0);
+	const [appState, setAppState] = useState(AppState.currentState);
+	const [permissionChecked, setPermissionChecked] = useState(false);
 	const [centered, setCentered] = useState(false);
 	const camera = useRef<CameraRef>(null);
 	const map = useRef<MapRef>(null);
-	const locating = useRef(false);
+	const locating = useRef<number>(null);
 	const cameraAction = useRef(0);
 	const viewingArea = useRef(false);
-	const deviceLocation = useRef<ReturnType<typeof toPoint>>(null);
+	const deviceFix = useRef<Location.LocationObject>(null);
 	const insets = useSafeAreaInsets();
 	const bottom = insets.bottom + bottomOverlay + 12;
 	const right = insets.right + 12;
@@ -37,6 +41,39 @@ export default function GameMap({
 		...(gameBounds ? ["game" as const] : []),
 		...(possibleBounds ? ["possible" as const] : []),
 	];
+
+	useEffect(() => {
+		if (mode !== "full") return;
+		const listener = AppState.addEventListener("change", setAppState);
+		return () => listener.remove();
+	}, [mode]);
+
+	useEffect(() => {
+		if (mode !== "full" || (appState !== null && appState !== "active")) return;
+		let active = true;
+		let subscription: Location.LocationSubscription | undefined;
+		async function watch() {
+			const permission = await Location.getForegroundPermissionsAsync();
+			if (!active) return;
+			if (!permission.granted) {
+				deviceFix.current = null;
+				setCentered(false);
+				return;
+			}
+			const watcher = await Location.watchPositionAsync(locationOptions, (fix) => {
+				if (active) deviceFix.current = fix;
+			});
+			if (active) subscription = watcher;
+			else watcher.remove();
+		}
+		void watch().catch(() => {
+			// The camera button can still request a fix and report location errors.
+		});
+		return () => {
+			active = false;
+			subscription?.remove();
+		};
+	}, [mode, appState, permissionChecked]);
 
 	function fit(target: AreaTarget) {
 		const bounds = target === "game" ? gameBounds : possibleBounds;
@@ -54,22 +91,30 @@ export default function GameMap({
 	}
 
 	async function locate(actionType: "toggle" | "center") {
-		if (actionType === "toggle" && centered && possibleBounds) {
-			fit("possible");
-			return;
-		}
-		if (locating.current) return;
-		locating.current = true;
+		if (locating.current === cameraAction.current) return;
 		const action = ++cameraAction.current;
+		locating.current = action;
 		onCameraMessage?.("");
 		try {
-			const permission = await Location.requestForegroundPermissionsAsync();
-			if (!permission.granted) throw new Error("Allow location access to center on your device.");
-			const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+			let fix = deviceFix.current;
+			if (!fix || Date.now() - fix.timestamp > locationMaxAge) {
+				const permission = await Location.requestForegroundPermissionsAsync();
+				if (!permission.granted) throw new Error("Allow location access to center on your device.");
+				setPermissionChecked(true);
+				if (cameraAction.current !== action || !map.current) return;
+				fix = await Location.getLastKnownPositionAsync({ maxAge: locationMaxAge });
+				if (cameraAction.current !== action || !map.current) return;
+				if (!fix) {
+					onCameraMessage?.("Finding your location…");
+					fix = await Location.getCurrentPositionAsync(locationOptions);
+				}
+			}
+			const { coords } = fix;
+			if (!deviceFix.current || fix.timestamp >= deviceFix.current.timestamp) deviceFix.current = fix;
 			const location = toPoint([coords.longitude, coords.latitude]);
 			const view = await map.current?.getViewState();
 			if (cameraAction.current !== action || !view || !camera.current) return;
-			deviceLocation.current = location;
+			onCameraMessage?.("");
 			if (
 				actionType === "toggle" &&
 				possibleBounds &&
@@ -92,10 +137,17 @@ export default function GameMap({
 			if (map.current && cameraAction.current === action)
 				onCameraMessage?.(error instanceof Error ? error.message : "Could not read your position.");
 		} finally {
-			locating.current = false;
+			if (locating.current === action) locating.current = null;
 		}
 	}
 	const initialBounds = plan?.bounds ?? gameBounds;
+	const initialBoundsApplied = useRef(Boolean(initialBounds));
+	useEffect(() => {
+		if (mode !== "full" || !initialBounds || initialBoundsApplied.current) return;
+		initialBoundsApplied.current = true;
+		if (cameraAction.current === 0)
+			camera.current?.fitBounds(initialBounds, { padding: { top: 24, bottom: 24, left: 24, right: 24 } });
+	}, [initialBounds, mode]);
 	const located = players.filter((player) => isPointValid(player.position.cords));
 	const center = located[0]?.position.cords.coordinates;
 	const [west, south, east, north] = plan?.bounds ?? [0, 0, 0, 0];
@@ -104,16 +156,31 @@ export default function GameMap({
 		<View style={mode ? styles.fill : styles.frame}>
 			<Map
 				ref={map}
+				compass={mode === "full"}
+				compassPosition={mode === "full" ? { bottom: bottom + 56, right } : undefined}
+				compassHiddenFacingNorth={false}
+				onRegionWillChange={
+					mode === "full"
+						? ({ nativeEvent }) => {
+								if (!nativeEvent.userInteraction) return;
+								cameraAction.current += 1;
+								viewingArea.current = false;
+								if (locating.current) onCameraMessage?.("");
+							}
+						: undefined
+				}
 				onRegionDidChange={
 					mode === "full"
 						? ({ nativeEvent }) => {
-								setBearing(nativeEvent.bearing);
-								if (nativeEvent.userInteraction) viewingArea.current = false;
+								const coords = deviceFix.current?.coords;
 								setCentered(
 									!viewingArea.current &&
-										deviceLocation.current !== null &&
+										coords !== undefined &&
 										nativeEvent.zoom >= 14 &&
-										distanceMeters(deviceLocation.current, toPoint(nativeEvent.center)) <= 15,
+										distanceMeters(
+											toPoint([coords.longitude, coords.latitude]),
+											toPoint(nativeEvent.center),
+										) <= 15,
 								);
 							}
 						: undefined
@@ -213,8 +280,6 @@ export default function GameMap({
 					primaryTarget={centered && possibleBounds ? "possible" : "location"}
 					bottom={bottom}
 					right={right}
-					bearing={bearing}
-					onNorth={() => camera.current?.setStop({ bearing: 0, duration: 250 })}
 					onTap={() => void locate("toggle")}
 					onSelect={(target) => (target === "location" ? void locate("center") : fit(target))}
 				/>

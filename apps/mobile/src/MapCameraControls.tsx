@@ -17,11 +17,9 @@ const targets = {
 	},
 };
 
-function Icon({ path, active = false, bearing = 0 }: { path: string; active?: boolean; bearing?: number }) {
+function Icon({ path, active = false }: { path: string; active?: boolean }) {
 	return (
-		<View
-			pointerEvents="none"
-			style={{ transform: [{ rotate: `${-bearing}deg` }] }}>
+		<View pointerEvents="none">
 			<Svg
 				width={23}
 				height={23}
@@ -43,8 +41,6 @@ export default function MapCameraControls({
 	primaryTarget,
 	bottom,
 	right,
-	bearing,
-	onNorth,
 	onTap,
 	onSelect,
 }: {
@@ -52,8 +48,6 @@ export default function MapCameraControls({
 	primaryTarget: "possible" | "location";
 	bottom: number;
 	right: number;
-	bearing: number;
-	onNorth: () => void;
 	onTap: () => void;
 	onSelect: (target: CameraTarget) => void;
 }) {
@@ -169,16 +163,6 @@ export default function MapCameraControls({
 		<View
 			pointerEvents="box-none"
 			style={[styles.controls, { bottom, right }]}>
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel="Reset map to north"
-				style={styles.button}
-				onPress={onNorth}>
-				<Icon
-					bearing={bearing}
-					path="M12 2l6 18-6-4-6 4z M12 2v14"
-				/>
-			</Pressable>
 			<View style={{ height: size }}>
 				<View style={[styles.pill, { width: Math.max(size, Math.min(width, fullWidth)) }]}>
 					<View style={styles.row}>
@@ -232,15 +216,7 @@ export default function MapCameraControls({
 }
 
 const styles = StyleSheet.create({
-	controls: { position: "absolute", alignItems: "flex-end", gap: 8 },
-	button: {
-		width: size,
-		height: size,
-		borderRadius: size / 2,
-		backgroundColor: "white",
-		alignItems: "center",
-		justifyContent: "center",
-	},
+	controls: { position: "absolute", alignItems: "flex-end" },
 	pill: { height: size, backgroundColor: "white", borderRadius: size / 2, overflow: "hidden" },
 	row: { position: "absolute", right: 0, flexDirection: "row" },
 	target: { width: size, height: size, alignItems: "center", justifyContent: "center" },

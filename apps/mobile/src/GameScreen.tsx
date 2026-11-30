@@ -141,7 +141,6 @@ export default function GameScreen({
 		<View style={styles.screen}>
 			{(snapshot || mapPlan || gameArea) && (
 				<GameMap
-					key={mapPlan?.bounds.join(",")}
 					players={snapshot?.players ?? []}
 					plan={mapPlan}
 					gameArea={gameArea ?? mapPlan?.area}
