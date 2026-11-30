@@ -213,6 +213,7 @@ export default function Lobby({
 														players={[]}
 														plan={plan}
 														mode="card"
+														deferInitialCredits={showSavedMaps}
 													/>
 													<View style={styles.badges}>
 														<Badge icon="players">

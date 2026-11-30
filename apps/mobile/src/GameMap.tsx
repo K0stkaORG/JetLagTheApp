@@ -12,6 +12,7 @@ export type GameMapProps = {
 	possibleArea?: MultiPolygon | null;
 	overlayVisibility?: Partial<Record<MapOverlay, boolean>>;
 	bottomOverlay?: number;
+	deferInitialCredits?: boolean;
 	onCameraMessage?: (message: string) => void;
 };
 

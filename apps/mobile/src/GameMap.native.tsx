@@ -24,6 +24,7 @@ export default function GameMap({
 	possibleArea,
 	overlayVisibility,
 	bottomOverlay = 0,
+	deferInitialCredits = false,
 	onCameraMessage,
 }: GameMapProps) {
 	const { colors, isDark } = useTheme();
@@ -178,6 +179,12 @@ export default function GameMap({
 		});
 	}
 
+	useEffect(() => {
+		if (!creditsReady || deferInitialCredits || creditsShown.current) return;
+		creditsShown.current = true;
+		showCredits();
+	}, [creditsReady, deferInitialCredits]);
+
 	return (
 		<View style={[mode ? styles.fill : styles.frame, { backgroundColor: colors.map }]}>
 			<Map
@@ -231,10 +238,6 @@ export default function GameMap({
 				onDidFinishLoadingMap={() => {
 					setLoad({ ...load, failed: false });
 					setCreditsReady(true);
-					if (!creditsShown.current) {
-						creditsShown.current = true;
-						showCredits();
-					}
 				}}>
 				<Camera
 					ref={camera}
