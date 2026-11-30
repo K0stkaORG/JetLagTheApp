@@ -226,7 +226,7 @@ const useStyles = themedStyles((colors) => ({
 		backgroundColor: colors.purple,
 		paddingHorizontal: 8,
 	},
-	compactText: { color: colors.onAccent, fontSize: 18 },
+	compactText: { color: "white", fontSize: 18 },
 	pressed: { opacity: 0.7 },
 	caption: { color: colors.muted, fontFamily: fonts.light, fontSize: 15 },
 }));
