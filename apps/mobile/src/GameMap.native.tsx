@@ -3,7 +3,7 @@ import { Camera, GeoJSONSource, Layer, Map, type CameraRef, type MapRef } from "
 import * as Location from "expo-location";
 import { useNetworkState } from "expo-network";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "./Design";
 import type { GameMapProps } from "./GameMap";
@@ -37,6 +37,8 @@ export default function GameMap({
 	const mapStyle = load.preferredStyle === preferredStyle && load.fallback ? baseStyle : preferredStyle;
 	const darkMap = mapStyle !== baseStyle;
 	const areaColor = darkMap ? "#b7a8ff" : "#624be3";
+	const [creditsReady, setCreditsReady] = useState(false);
+	const creditsShown = useRef(false);
 	const [appState, setAppState] = useState(AppState.currentState);
 	const [permissionChecked, setPermissionChecked] = useState(false);
 	const [centered, setCentered] = useState(false);
@@ -49,6 +51,7 @@ export default function GameMap({
 	const insets = useSafeAreaInsets();
 	const bottom = insets.bottom + bottomOverlay + 12;
 	const right = insets.right + 12;
+	const creditsPosition = mode === "full" ? { bottom, left: insets.left + 12 } : { bottom: 8, left: 8 };
 	// MapLibre adds the system insets when positioning its compass.
 	const compassPosition = { bottom: bottomOverlay + 12 + 48 + 8, right: 12 };
 	const gameBounds = useMemo(() => areaBounds(gameArea), [gameArea]);
@@ -169,10 +172,18 @@ export default function GameMap({
 	const center = located[0]?.position.cords.coordinates;
 	const [west, south, east, north] = plan?.bounds ?? [0, 0, 0, 0];
 
+	function showCredits() {
+		void map.current?.showAttribution().catch(() => {
+			// The map may have been removed before the native command ran.
+		});
+	}
+
 	return (
 		<View style={[mode ? styles.fill : styles.frame, { backgroundColor: colors.map }]}>
 			<Map
 				ref={map}
+				logo={false}
+				attribution={false}
 				compass={mode === "full"}
 				compassPosition={mode === "full" ? compassPosition : undefined}
 				compassHiddenFacingNorth
@@ -217,7 +228,14 @@ export default function GameMap({
 						failed: mapStyle === baseStyle,
 					})
 				}
-				onDidFinishLoadingMap={() => setLoad({ ...load, failed: false })}>
+				onDidFinishLoadingMap={() => {
+					setLoad({ ...load, failed: false });
+					setCreditsReady(true);
+					if (!creditsShown.current) {
+						creditsShown.current = true;
+						showCredits();
+					}
+				}}>
 				<Camera
 					ref={camera}
 					initialViewState={
@@ -299,6 +317,15 @@ export default function GameMap({
 					</GeoJSONSource>
 				)}
 			</Map>
+			{creditsReady && (
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Map credits"
+					onPress={showCredits}
+					style={[styles.creditsButton, creditsPosition, { backgroundColor: colors.surface }]}>
+					<Text style={[styles.creditsIcon, { color: colors.ink }]}>ⓘ</Text>
+				</Pressable>
+			)}
 			{mode === "full" && (
 				<MapCameraControls
 					areas={areas}
@@ -318,5 +345,14 @@ const styles = StyleSheet.create({
 	frame: { height: 320, overflow: "hidden", borderRadius: 8 },
 	fill: { ...StyleSheet.absoluteFill, overflow: "hidden" },
 	map: { flex: 1 },
+	creditsButton: {
+		position: "absolute",
+		width: 44,
+		height: 44,
+		borderRadius: 22,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	creditsIcon: { fontSize: 23 },
 	message: { position: "absolute", top: 8, left: 8, padding: 8, color: "#fff", backgroundColor: "#1e2b42" },
 });

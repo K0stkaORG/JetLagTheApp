@@ -20,6 +20,8 @@ export type GameSessionView = {
 	clockReceivedAt: number;
 	error: string | null;
 	rejection?: GameAccessRejection;
+	locationMessage?: string;
+	lastPositionConfirmedAt?: number | null;
 };
 
 export function openGameSession(
@@ -29,6 +31,7 @@ export function openGameSession(
 	publish: (view: GameSessionView) => void,
 	saved?: SavedGameView | null,
 	nickname?: string,
+	readDevicePosition?: (signal: AbortSignal) => Point | Promise<Point>,
 ) {
 	const address = new URL(server);
 	const socket: Socket<BaseServerToClientEvents, BaseClientToServerEvents> = io(address.origin, {
@@ -48,6 +51,12 @@ export function openGameSession(
 	let clockReceivedAt = saved ? restoredClock(saved, Date.now(), performance.now()) : 0;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
 	let attempts = 0;
+	let foreground = false;
+	let locationRun: AbortController | null = null;
+	let locationBusy = false;
+	let locationTimer: ReturnType<typeof setTimeout> | undefined;
+	let locationMessage = "";
+	let lastPositionConfirmedAt: number | null = null;
 
 	let pendingPosition:
 		| {
@@ -56,8 +65,19 @@ export function openGameSession(
 		  }
 		| undefined;
 
-	const publishView = (error: string | null = null, rejection?: GameAccessRejection) =>
-		publish({ snapshot: lastSnapshot, live: snapshot !== null, error, clockReceivedAt, syncedAt, rejection });
+	const publishView = (error: string | null = null, rejection?: GameAccessRejection) => {
+		syncLocationSharing();
+		publish({
+			snapshot: lastSnapshot,
+			live: snapshot !== null,
+			error,
+			clockReceivedAt,
+			syncedAt,
+			rejection,
+			locationMessage,
+			lastPositionConfirmedAt,
+		});
+	};
 	const confirm = () => {
 		lastSnapshot = snapshot;
 		syncedAt = Date.now();
@@ -75,6 +95,8 @@ export function openGameSession(
 		pendingPosition?.finish("unknown");
 		snapshot = null;
 		socket.disconnect();
+		// A position queued by Socket.IO belongs to the old connection.
+		socket.sendBuffer.length = 0;
 		clearTimeout(retryTimer);
 		clearTimeout(timeout);
 		publishView();
@@ -186,6 +208,7 @@ export function openGameSession(
 			pending.cords.coordinates[0] === cords.coordinates[0] &&
 			pending.cords.coordinates[1] === cords.coordinates[1]
 		) {
+			lastPositionConfirmedAt = Date.now();
 			pending.finish(true);
 		}
 		update((current) => ({
@@ -196,35 +219,81 @@ export function openGameSession(
 		}));
 	});
 
+	async function sendPosition(readPosition: () => Point | Promise<Point>, current = () => true) {
+		const canSend = () => socket.connected && snapshot?.timeline.phase === "in-progress";
+		if (!canSend()) return false;
+		const startedOn = connection;
+		const cords = await readPosition();
+		if (startedOn !== connection || !canSend() || !current()) return false;
+		if (pendingPosition) return false;
+		return new Promise<true | "unknown">((resolve, reject) => {
+			const timer = setTimeout(retry, 8000);
+			pendingPosition = {
+				cords,
+				finish(result) {
+					clearTimeout(timer);
+					pendingPosition = undefined;
+					if (result === "unknown") locationMessage = "Location sharing stalled.";
+					if (result instanceof Error) reject(result);
+					else resolve(result);
+				},
+			};
+			socket.emit("general.player.positionUpdate", { cords });
+		});
+	}
+
+	function syncLocationSharing() {
+		if (!readDevicePosition || !foreground || !socket.connected || snapshot?.timeline.phase !== "in-progress") {
+			locationRun?.abort();
+			locationRun = null;
+			clearTimeout(locationTimer);
+			locationTimer = undefined;
+			return;
+		}
+		locationRun ??= new AbortController();
+		if (!locationBusy && locationTimer === undefined) locationTimer = setTimeout(shareLocation, 0);
+	}
+
+	async function shareLocation() {
+		locationTimer = undefined;
+		const run = locationRun;
+		if (!run || !readDevicePosition) return;
+		const current = () => run === locationRun;
+		locationBusy = true;
+		let message = "";
+		try {
+			await sendPosition(() => readDevicePosition(run.signal), current);
+		} catch (error) {
+			message = error instanceof Error ? error.message : "Device location is unavailable.";
+		} finally {
+			locationBusy = false;
+			if (current()) {
+				locationTimer = setTimeout(shareLocation, 5000);
+				if (locationMessage !== message) {
+					locationMessage = message;
+					publishView();
+				}
+			} else {
+				syncLocationSharing();
+			}
+		}
+	}
+
 	retry();
 	return {
 		retry,
 		retryIfWaiting() {
 			if (!snapshot) retry();
 		},
-		async sendPosition(readPosition: () => Point | Promise<Point>) {
-			const canSend = () => socket.connected && snapshot?.timeline.phase === "in-progress";
-			if (!canSend()) return false;
-			const startedOn = connection;
-			const cords = await readPosition();
-			if (startedOn !== connection || !canSend()) return false;
-			if (pendingPosition) return false;
-			return new Promise<true | "unknown">((resolve, reject) => {
-				const timer = setTimeout(retry, 8000);
-				pendingPosition = {
-					cords,
-					finish(result) {
-						clearTimeout(timer);
-						pendingPosition = undefined;
-						if (result instanceof Error) reject(result);
-						else resolve(result);
-					},
-				};
-				socket.emit("general.player.positionUpdate", { cords });
-			});
+		sendPosition,
+		setLocationForeground(visible: boolean) {
+			foreground = visible;
+			syncLocationSharing();
 		},
 		close() {
 			closed = true;
+			foreground = false;
+			syncLocationSharing();
 			connection++;
 			pendingPosition?.finish("unknown");
 			snapshot = null;
