@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { StyleSheet, Text, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
 import { colors, fonts, logo, underline } from "./Design";
 
@@ -35,7 +35,7 @@ export function FormCard({ title, subtitle, children }: { title: string; subtitl
 	);
 }
 
-export function FormField({ label, ...props }: TextInputProps & { label: string }) {
+export function FormField({ label, ...props }: TextInputProps & { label: string; ref?: Ref<TextInput> }) {
 	return (
 		<View>
 			<Text style={styles.label}>{label}</Text>
