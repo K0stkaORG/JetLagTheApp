@@ -23,6 +23,7 @@ export default function OfflineMapDownload({
 	onArea,
 	preview = false,
 	loadArea = false,
+	open,
 	renderPreview,
 }: DatasetMapScope & {
 	token: string;
@@ -30,9 +31,11 @@ export default function OfflineMapDownload({
 	onPlan?: (plan: MapPlan | null) => void;
 	preview?: boolean;
 	loadArea?: boolean;
+	open?: boolean;
 	renderPreview?: (plan: MapPlan | null, name?: string, offlineAction?: ReactNode) => ReactNode;
 }) {
-	const [expanded, setExpanded] = useState(false);
+	const [expandedInternally, setExpanded] = useState(false);
+	const expanded = open ?? expandedInternally;
 	const [dataset, setDataset] = useState<GetDatasetResponse | null>(null);
 	const [info, setInfo] = useState<OfflineMapInfo>({ plan: null, status: "Not downloaded" });
 	const [starting, setStarting] = useState(false);
@@ -87,7 +90,11 @@ export default function OfflineMapDownload({
 		};
 	}, [shouldLoad, server, token, datasetId, attempt]);
 
-	if (!offlineMapsSupported) return renderPreview?.(plan, dataset?.metadata.name) ?? null;
+	if (!offlineMapsSupported)
+		return (
+			renderPreview?.(plan, dataset?.metadata.name) ??
+			(open ? <Text style={styles.caption}>Offline maps are available in the Android and iOS apps.</Text> : null)
+		);
 	const start = async () => {
 		if (!dataset || starting) return;
 		setStarting(true);
@@ -126,7 +133,11 @@ export default function OfflineMapDownload({
 	);
 	return (
 		<View style={styles.panel}>
-			{renderPreview ? renderPreview(plan, dataset?.metadata.name, offlineAction) : offlineAction}
+			{renderPreview
+				? renderPreview(plan, dataset?.metadata.name, offlineAction)
+				: open === undefined
+					? offlineAction
+					: null}
 			{(expanded || status !== "Not downloaded") && (
 				<Text
 					accessibilityLiveRegion="polite"
