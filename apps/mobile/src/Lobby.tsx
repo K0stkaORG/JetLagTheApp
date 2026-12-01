@@ -61,6 +61,7 @@ export default function Lobby({
 	onJoin,
 	onRefresh,
 	onSignOut,
+	onSwitchServer,
 }: {
 	sample: LobbySample | null;
 	server: string;
@@ -72,6 +73,7 @@ export default function Lobby({
 	onJoin: (game: LobbyListResponse[number]) => void;
 	onRefresh: (selection?: LobbySelection) => void;
 	onSignOut: () => void;
+	onSwitchServer: () => void;
 }) {
 	const styles = useStyles();
 	const { colors, isDark } = useTheme();
@@ -85,6 +87,7 @@ export default function Lobby({
 	const pending = useRef<LobbySelection | null>(null);
 	const [foregroundRefresh, setForegroundRefresh] = useState(0);
 	const handledForeground = useRef(0);
+	const [menu, setMenu] = useState<"menu" | "settings" | null>(null);
 	const [showSavedMaps, setShowSavedMaps] = useState(false);
 	const [mapRevision, setMapRevision] = useState(0);
 	const active = Math.max(0, games?.findIndex(({ id }) => id === selection?.id) ?? 0);
@@ -145,6 +148,70 @@ export default function Lobby({
 
 	return (
 		<View style={[styles.lobby, { width: cardWidth }]}>
+			<View style={styles.toolbar}>
+				<Action
+					title={error ? "Retry" : "Refresh games"}
+					variant="icon"
+					disabled={busy}
+					icon={require("../assets/images/refresh.svg")}
+					iconTint={isDark ? colors.ink : undefined}
+					iconSize={25}
+					style={styles.refresh}
+					onPress={() => onRefresh()}
+				/>
+				<Action
+					title={menu ? "Close lobby menu" : "Open lobby menu"}
+					variant="icon"
+					icon={require("../assets/images/menu.svg")}
+					iconTint={colors.ink}
+					iconSize={23}
+					onPress={() => setMenu(menu ? null : "menu")}
+				/>
+			</View>
+			{menu && (
+				<View style={styles.menu}>
+					{menu === "settings" ? (
+						<>
+							<Text
+								accessibilityRole="header"
+								style={styles.caption}>
+								Settings
+							</Text>
+							<Text style={styles.caption}>Server: {server}</Text>
+							<Action
+								title="Switch server"
+								disabled={busy}
+								onPress={onSwitchServer}
+							/>
+							<Action
+								title="Back to lobby menu"
+								onPress={() => setMenu("menu")}
+							/>
+						</>
+					) : (
+						<>
+							<Action
+								title="Settings"
+								onPress={() => setMenu("settings")}
+							/>
+							{offlineMapsSupported && (
+								<Action
+									title="Saved maps"
+									onPress={() => {
+										setMenu(null);
+										setShowSavedMaps(true);
+									}}
+								/>
+							)}
+							<Action
+								title="Sign out"
+								disabled={busy}
+								onPress={onSignOut}
+							/>
+						</>
+					)}
+				</View>
+			)}
 			<View style={styles.header}>
 				<Image
 					source={require("../assets/images/lobby-header.svg")}
@@ -198,73 +265,70 @@ export default function Lobby({
 							<View
 								key={game.id}
 								style={[styles.card, { width: cardWidth }]}>
-								{index === active ? (
-									<OfflineMapDownload
-										key={mapRevision}
-										server={server}
-										nickname={nickname}
-										token={token}
-										datasetId={game.datasetId}
-										renderPreview={(plan, name, offlineAction) => (
-											<>
-												<View style={styles.preview}>
+								<OfflineMapDownload
+									key={mapRevision}
+									server={server}
+									nickname={nickname}
+									token={token}
+									datasetId={game.datasetId}
+									renderPreview={(plan, name, offlineAction) => (
+										<>
+											<View style={styles.preview}>
+												{Math.abs(index - active) <= 1 && (
 													<GameMap
 														key={plan?.bounds.join(",")}
 														players={[]}
 														plan={plan}
 														mode="card"
-														deferInitialCredits={showSavedMaps}
 													/>
-													<View style={styles.badges}>
-														<Badge icon="players">
-															{game.players.online}/{game.players.total}
-														</Badge>
-														<LobbyClock
-															game={game}
-															receivedAt={sample.receivedAt}
-															highlighted={highlight?.id === game.id}
-														/>
-													</View>
-													{offlineAction && (
-														<View style={styles.offlineAction}>{offlineAction}</View>
-													)}
-												</View>
-												<View>
-													<Text
-														accessibilityRole="header"
-														style={styles.title}>
-														{name ?? `Dataset ${game.datasetId}`}
-													</Text>
-													<Image
-														source={underline}
-														style={styles.underline}
-													/>
-													<Text style={styles.gameType}>
-														{game.type === "hideAndSeek"
-															? "Hide and Seek"
-															: game.type === "roundabout"
-																? "Roundabout"
-																: game.type}
-													</Text>
-												</View>
-												<View style={styles.cardActions}>
-													<Action
-														title="Join"
-														accessibilityLabel={`Join game ${game.id}`}
-														variant="primary"
-														icon={require("../assets/images/join.svg")}
-														iconSize={23}
-														disabled={busy}
-														style={styles.join}
-														onPress={() => onJoin(game)}
+												)}
+												<View style={styles.badges}>
+													<Badge icon="players">
+														{game.players.online}/{game.players.total}
+													</Badge>
+													<LobbyClock
+														game={game}
+														receivedAt={sample.receivedAt}
+														highlighted={highlight?.id === game.id}
 													/>
 												</View>
-											</>
-										)}
-									/>
-								) : (
-									<View style={styles.preview} />
-								)}
+												{offlineAction && (
+													<View style={styles.offlineAction}>{offlineAction}</View>
+												)}
+											</View>
+											<View>
+												<Text
+													accessibilityRole="header"
+													style={styles.title}>
+													{name ?? `Dataset ${game.datasetId}`}
+												</Text>
+												<Image
+													source={underline}
+													style={styles.underline}
+												/>
+												<Text style={styles.gameType}>
+													{game.type === "hideAndSeek"
+														? "Hide and Seek"
+														: game.type === "roundabout"
+															? "Roundabout"
+															: game.type}
+												</Text>
+											</View>
+											<View style={styles.cardActions}>
+												<Action
+													title="Join"
+													accessibilityLabel={`Join game ${game.id}`}
+													variant="primary"
+													icon={require("../assets/images/join.svg")}
+													iconSize={23}
+													disabled={busy}
+													style={styles.join}
+													onPress={() => onJoin(game)}
+												/>
+											</View>
+										</>
+									)}
+								/>
 							</View>
 						))}
 					</ScrollView>
@@ -304,37 +368,6 @@ export default function Lobby({
 					{error}
 				</Text>
 			) : null}
-			<View style={styles.toolbar}>
-				<Action
-					title={error ? "Retry" : "Refresh games"}
-					variant="icon"
-					disabled={busy}
-					icon={require("../assets/images/refresh.svg")}
-					iconTint={isDark ? colors.ink : undefined}
-					iconSize={25}
-					style={styles.refresh}
-					onPress={() => onRefresh()}
-				/>
-				{offlineMapsSupported && (
-					<>
-						<View style={styles.divider} />
-						<Action
-							title="Saved maps"
-							variant="back"
-							onPress={() => setShowSavedMaps(true)}
-						/>
-					</>
-				)}
-				<View style={styles.divider} />
-				<Action
-					title="Sign out"
-					variant="icon"
-					disabled={busy}
-					icon={require("../assets/images/sign-out.svg")}
-					iconSize={25}
-					onPress={onSignOut}
-				/>
-			</View>
 			{showSavedMaps && (
 				<OfflineMapsList
 					server={server}
@@ -377,14 +410,14 @@ const useStyles = themedStyles((colors) => ({
 	activeDot: { width: 26, backgroundColor: colors.subtle },
 	toolbar: {
 		flexDirection: "row",
-		alignSelf: "center",
+		alignSelf: "flex-end",
 		alignItems: "center",
 		borderRadius: 40,
 		backgroundColor: colors.surface,
 		paddingHorizontal: 6,
 	},
 	refresh: { transform: [{ rotate: "-45deg" }] },
-	divider: { width: 1, height: 22, backgroundColor: colors.border },
+	menu: { alignSelf: "flex-end", backgroundColor: colors.surface, borderRadius: 12, padding: 8, maxWidth: "100%" },
 	loading: { height: 115 },
 	message: {
 		backgroundColor: colors.surface,

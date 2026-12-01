@@ -71,13 +71,13 @@ Send location automatically with permission during live play, including while th
 
 - Use the lobby response's game time and phase as the clock sample. Tick locally between samples while running. Freeze paused and ended times. Show a countdown for a scheduled start and let the server confirm the transition to running.
 - Refresh when a swipe settles, a carousel dot changes selection, the lobby returns to the foreground, or a periodic refresh is due while it is visible. Apply fresh server state even when it corrects the displayed time backwards.
-- Keep selection by game ID when the list changes. If the selected game disappears, select an available card or show the empty state. Rapid swipes and out-of-order responses must never flash or display another game's clock on the current card.
+- Keep card details available while swiping and load the neighboring map previews before selection settles. Keep selection by game ID when the list changes. If the selected game disappears, select an available card or show the empty state. Rapid swipes and out-of-order responses must never flash or display another game's clock on the current card.
 - Briefly highlight the clock after fresh data arrives for a newly selected game. Periodic ticking and background refreshes on the same card do not need that highlight.
 
 ### Map, credits, and camera
 
-- Replace the in-game back button with a hamburger menu for **Offline map**, **Debug**, and **Leave game**. The camera targets remain on the map control. Leaving clears the restore target and follows the existing offline exit behavior.
-- Remove the MapLibre logo. Present required credits for the active map source when the map appears. After they collapse, keep them accessible from an app-styled information control in the native map interface. Preserve credits for the configured source and test that overlays do not cover the control.
+- Replace the in-game back button with a hamburger menu for **Offline map**, **Map credits**, **Debug**, and **Leave game**. The camera targets remain on the map control. Leaving clears the restore target and follows the existing offline exit behavior.
+- Remove the MapLibre logo. Keep the active source’s required credits accessible from the information control on lobby previews and from the in-game hamburger menu. Open the credits when the player selects either control. Preserve credits for the configured source and test that overlays do not cover the control.
 - Put the compass and camera control in the bottom-right safe area. Reset bearing to north from the compass. Keep camera controls clear of the game clock, system gestures, and reconnect or location notices.
 - The primary tap targets the device's location whenever the camera is away from it. Once centered, a tap can fit the possible hiding area when available. A tap from that view returns to the device location. A camera gesture uses local positioning independently of whether the server can receive location updates.
 - A stationary hold reveals the full pill before movement. A quick left drag expands the pill progressively. Arrange the available icon targets as game area, possible hiding area, and my location from left to right. Highlight the target under the finger and commit the target at release, including if that differs from the last highlighted target. Releasing outside the pill leaves the camera unchanged.
@@ -87,7 +87,7 @@ Send location automatically with permission during live play, including while th
 ### Offline maps and Debug
 
 - Place download access and status on the lobby map preview. Keep the in-game entry in the hamburger menu. Show progress and a retryable failure state. A saved checkmark requires the dataset files and compatible, ready map coverage. Tap it to inspect coverage and status.
-- Open a dedicated saved-map manager from the lobby toolbar. Remove maps by dataset there. Continue streaming while online or downloading. Preserve shared pack references, revision compatibility rules, and the saved game view when an offline map is removed.
+- Open the saved-map manager from the lobby hamburger menu. The menu also contains Settings and Sign out. Settings shows the current server and opens the existing server-switch flow. Remove maps by dataset there. Continue streaming while online or downloading. Preserve shared pack references, revision compatibility rules, and the saved game view when an offline map is removed.
 - Move the current details readout into Debug. Include timeline and game phase, the player roster and online status, and the last-sync time when available.
 - Make Debug available in both build types for this iteration. Start with toggles for game area and player markers, and include the possible hiding area when rendered as a separate overlay. The toggles affect the current device's rendering. They use only data already visible to the player.
 

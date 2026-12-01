@@ -194,6 +194,12 @@ function MobileApp() {
 		[settings, run, save, loadLobby, expireSession],
 	);
 
+	const switchServer = () => {
+		setAddress("");
+		setError("");
+		setSwitchingServer(true);
+	};
+
 	const selectedGame = settings?.selectedGame;
 	const signedIn = settings?.session;
 	if (selectedGame && settings?.session && !switchingServer) {
@@ -207,11 +213,7 @@ function MobileApp() {
 				nickname={settings.session.nickname}
 				onAccessLoss={handleAccessLoss}
 				recoveryError={error}
-				onSwitchServer={() => {
-					setAddress("");
-					setError("");
-					setSwitchingServer(true);
-				}}
+				onSwitchServer={switchServer}
 				onBack={() =>
 					run(async () => {
 						const next = { ...settings, selectedGame: undefined };
@@ -367,6 +369,7 @@ function MobileApp() {
 								notice={notice}
 								onRefresh={(selection) => run(() => loadLobby(settings, selection))}
 								onSignOut={() => leave({ server: settings.server })}
+								onSwitchServer={switchServer}
 								onJoin={(game) =>
 									run(() =>
 										save({

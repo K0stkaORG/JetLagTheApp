@@ -10,6 +10,10 @@ A versioned collection of geographic data used by games. Several games can use t
 **Game area**:
 The geographic area in which a game is played.
 
+**Possible hiding area**:
+The area where seekers can still look for the hiders in Hide and Seek.
+_Avoid_: Possible hide zone
+
 **Saved game view**:
 The last known game information available to a particular player for the game they left open. It can be viewed read-only while the game is unreachable.
 

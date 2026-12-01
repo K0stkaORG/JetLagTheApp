@@ -2,7 +2,7 @@ import { distanceMeters, isPointValid, toPoint } from "@jetlag/shared-types";
 import { Camera, GeoJSONSource, Layer, Map, type CameraRef, type MapRef } from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
 import { useNetworkState } from "expo-network";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "./Design";
@@ -24,8 +24,8 @@ export default function GameMap({
 	possibleArea,
 	overlayVisibility,
 	bottomOverlay = 0,
-	deferInitialCredits = false,
 	onCameraMessage,
+	onCreditsAvailable,
 }: GameMapProps) {
 	const { colors, isDark } = useTheme();
 	const { isConnected, isInternetReachable } = useNetworkState();
@@ -39,7 +39,6 @@ export default function GameMap({
 	const darkMap = mapStyle !== baseStyle;
 	const areaColor = darkMap ? "#b7a8ff" : "#624be3";
 	const [creditsReady, setCreditsReady] = useState(false);
-	const creditsShown = useRef(false);
 	const [appState, setAppState] = useState(AppState.currentState);
 	const [permissionChecked, setPermissionChecked] = useState(false);
 	const [centered, setCentered] = useState(false);
@@ -52,7 +51,7 @@ export default function GameMap({
 	const insets = useSafeAreaInsets();
 	const bottom = insets.bottom + bottomOverlay + 12;
 	const right = insets.right + 12;
-	const creditsPosition = mode === "full" ? { bottom, left: insets.left + 12 } : { bottom: 8, left: 8 };
+	const creditsPosition = { bottom: 8, left: 8 };
 	// MapLibre adds the system insets when positioning its compass.
 	const compassPosition = { bottom: bottomOverlay + 12 + 48 + 8, right: 12 };
 	const gameBounds = useMemo(() => areaBounds(gameArea), [gameArea]);
@@ -173,17 +172,17 @@ export default function GameMap({
 	const center = located[0]?.position.cords.coordinates;
 	const [west, south, east, north] = plan?.bounds ?? [0, 0, 0, 0];
 
-	function showCredits() {
+	const showCredits = useCallback(() => {
 		void map.current?.showAttribution().catch(() => {
 			// The map may have been removed before the native command ran.
 		});
-	}
+	}, []);
 
 	useEffect(() => {
-		if (!creditsReady || deferInitialCredits || creditsShown.current) return;
-		creditsShown.current = true;
-		showCredits();
-	}, [creditsReady, deferInitialCredits]);
+		if (!creditsReady || !onCreditsAvailable) return;
+		onCreditsAvailable(showCredits);
+		return () => onCreditsAvailable(null);
+	}, [creditsReady, onCreditsAvailable, showCredits]);
 
 	return (
 		<View style={[mode ? styles.fill : styles.frame, { backgroundColor: colors.map }]}>
@@ -320,7 +319,7 @@ export default function GameMap({
 					</GeoJSONSource>
 				)}
 			</Map>
-			{creditsReady && (
+			{creditsReady && mode !== "full" && (
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Map credits"

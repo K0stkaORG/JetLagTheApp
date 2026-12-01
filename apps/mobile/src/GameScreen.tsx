@@ -1,7 +1,7 @@
 import { StrictMultiPolygon, type LobbyListResponse, type Point, type Polygon } from "@jetlag/shared-types";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Linking, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Action, Badge, fonts, gameClock, logo, themedStyles, useTheme } from "./Design";
@@ -59,6 +59,8 @@ export default function GameScreen({
 	const [cameraMessage, setCameraMessage] = useState("");
 	const possibleGeometry = snapshot?.game.type === "hideAndSeek" ? snapshot.state.allPossibleHidingSpots : null;
 	const possibleArea = useMemo(() => StrictMultiPolygon.safeParse(possibleGeometry).data, [possibleGeometry]);
+	const [openMapCredits, setOpenMapCredits] = useState<(() => void) | null>(null);
+	const onCreditsAvailable = useCallback((open: (() => void) | null) => setOpenMapCredits(() => open), []);
 	const [panel, setPanel] = useState<"menu" | "offline" | "debug" | null>(null);
 	const [overlayVisibility, setOverlayVisibility] = useState<Partial<Record<MapOverlay, boolean>>>({});
 	const hasPossibleArea = useMemo(() => Boolean(areaBounds(possibleArea)), [possibleArea]);
@@ -242,6 +244,7 @@ export default function GameScreen({
 					overlayVisibility={overlayVisibility}
 					bottomOverlay={bottomOverlay}
 					onCameraMessage={setCameraMessage}
+					onCreditsAvailable={onCreditsAvailable}
 					mode="full"
 				/>
 			)}
@@ -302,9 +305,13 @@ export default function GameScreen({
 								<>
 									<Text style={styles.caption}>{backgroundStatus}</Text>
 									<Text style={styles.caption}>
-										Allow background location to keep sharing during live play when you lock your phone or use another app.
+										Allow background location to keep sharing during live play when you lock your
+										phone or use another app.
 									</Text>
-									<Action title="Background location settings" onPress={() => requestBackground.current?.()} />
+									<Action
+										title="Background location settings"
+										onPress={() => requestBackground.current?.()}
+									/>
 								</>
 							)}
 							<Action
@@ -318,6 +325,15 @@ export default function GameScreen({
 								}
 								onPress={() => setPanel("offline")}
 							/>
+							{openMapCredits && (
+								<Action
+									title="Map credits"
+									onPress={() => {
+										setPanel(null);
+										openMapCredits();
+									}}
+								/>
+							)}
 							<Action
 								title="Debug"
 								onPress={() => setPanel("debug")}

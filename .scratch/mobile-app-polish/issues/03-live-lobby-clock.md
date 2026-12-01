@@ -14,3 +14,5 @@
 - [ ] Keep the selected game by ID through a reorder. If it disappears, select an available card or show the empty state. Rapid swipes, delayed responses, and failed refreshes preserve the association between the card and its clock.
 
 **Integration verification (2026-11-30)** — Android 17 release-mode APK: the running clock advanced, a slow swipe selected the paused fixture and its clock stayed at 42 seconds, and tapping a dot returned to the running fixture. Unit checks covered scheduled countdown and server corrections. Native reorder, rapid out-of-order refresh, and highlight timing remain unverified.
+
+**Follow-up** — Lobby cards retain their loaded details when the player switches games. The selected card and its neighbors keep their native map previews mounted.
