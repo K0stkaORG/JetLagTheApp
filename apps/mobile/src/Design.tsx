@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View, type ViewStyle } from "react-native";
 
 const light = {
@@ -30,8 +30,12 @@ const dark: typeof light = {
 	accent: "#b7a8ff",
 };
 
+export const DarkModeContext = createContext<boolean | null>(null);
+
 export function useTheme() {
-	const isDark = useColorScheme() === "dark";
+	const override = useContext(DarkModeContext);
+	const systemDark = useColorScheme() === "dark";
+	const isDark = override ?? systemDark;
 	return { isDark, colors: isDark ? dark : light };
 }
 

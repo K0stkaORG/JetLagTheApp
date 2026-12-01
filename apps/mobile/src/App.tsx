@@ -1,9 +1,10 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Action, BrandBackground, fonts, themedStyles, useTheme } from "./Design";
+import { Action, BrandBackground, DarkModeContext, fonts, themedStyles, useTheme } from "./Design";
 import GameScreen from "./GameScreen";
 import Lobby, { type LobbySample, type LobbySelection } from "./Lobby";
 import { FormCard, FormField } from "./SignInForm";
@@ -11,7 +12,7 @@ import type { GameAccessRejection } from "./game-session";
 import { getLobby, register, rejectedSession, revalidate, serverAddress, signIn, verifyServer } from "./server";
 import { clearSavedGame, readSettings, saveSettings, type Settings } from "./settings";
 
-function MobileApp() {
+function MobileApp({ onOpenSettings }: { onOpenSettings: () => void }) {
 	const styles = useStyles();
 	const { colors } = useTheme();
 	const [settings, setSettings] = useState<Settings | null>(null);
@@ -199,6 +200,7 @@ function MobileApp() {
 	if (selectedGame && settings?.session && !switchingServer) {
 		return (
 			<GameScreen
+				onOpenSettings={onOpenSettings}
 				key={selectedGame.selectionId}
 				game={selectedGame}
 				summary={lobby?.games.find(({ id }) => id === selectedGame.id)}
@@ -358,6 +360,7 @@ function MobileApp() {
 							</>
 						) : (
 							<Lobby
+								onOpenSettings={onOpenSettings}
 								sample={lobby}
 								server={settings.server}
 								nickname={signedIn.nickname}
@@ -402,7 +405,58 @@ function MobileApp() {
 	);
 }
 
+const darkModeKey = "jetlag_mobile_dark_mode";
+
 export default function App() {
+	const [darkMode, setDarkMode] = useState<boolean | null>(null);
+	const [preferenceReady, setPreferenceReady] = useState(false);
+
+	useEffect(() => {
+		void AsyncStorage.getItem(darkModeKey)
+			.then((saved) => {
+				if (saved === "true" || saved === "false") setDarkMode(saved === "true");
+			})
+			.catch(() => {})
+			.finally(() => setPreferenceReady(true));
+	}, []);
+
+	return (
+		<DarkModeContext.Provider value={darkMode}>
+			<AppContent
+				preferenceReady={preferenceReady}
+				onDarkModeChange={async (enabled) => {
+					await AsyncStorage.setItem(darkModeKey, String(enabled));
+					setDarkMode(enabled);
+				}}
+			/>
+		</DarkModeContext.Provider>
+	);
+}
+
+function AppContent({
+	preferenceReady,
+	onDarkModeChange,
+}: {
+	preferenceReady: boolean;
+	onDarkModeChange: (enabled: boolean) => Promise<void>;
+}) {
+	const [showSettings, setShowSettings] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [themeError, setThemeError] = useState("");
+	const closeSettings = () => setShowSettings(false);
+
+	const changeDarkMode = async (enabled: boolean) => {
+		setSaving(true);
+		setThemeError("");
+		try {
+			await onDarkModeChange(enabled);
+		} catch {
+			setThemeError("Could not save your appearance preference. Try again.");
+		} finally {
+			setSaving(false);
+		}
+	};
+
 	const styles = useStyles();
 	const { isDark } = useTheme();
 	const [loaded, fontError] = useFonts({
@@ -412,13 +466,37 @@ export default function App() {
 	return (
 		<SafeAreaProvider>
 			<StatusBar style={isDark ? "light" : "dark"} />
-			{loaded || fontError ? <MobileApp /> : <View style={styles.screen} />}
+			{preferenceReady && (loaded || fontError) ? (
+				<MobileApp onOpenSettings={() => setShowSettings(true)} />
+			) : <View style={styles.screen} />}
+			<Modal visible={showSettings} animationType="slide" onRequestClose={closeSettings}>
+				<SafeAreaView style={styles.screen}>
+					<View style={styles.settings}>
+						<Text accessibilityRole="header" style={styles.settingsTitle}>Settings</Text>
+						<View style={styles.settingsRow}>
+							<Text style={styles.settingsLabel}>Dark mode</Text>
+							<Switch
+								accessibilityLabel="Dark mode"
+								value={isDark}
+								disabled={saving}
+								onValueChange={changeDarkMode}
+							/>
+						</View>
+						{themeError ? <Text accessibilityRole="alert" style={styles.error}>{themeError}</Text> : null}
+						<Action title="Done" onPress={closeSettings} />
+					</View>
+				</SafeAreaView>
+			</Modal>
 		</SafeAreaProvider>
 	);
 }
 
 const useStyles = themedStyles((colors) => ({
 	screen: { flex: 1, backgroundColor: colors.background, overflow: "hidden" },
+	settings: { padding: 24, gap: 20 },
+	settingsTitle: { color: colors.ink, fontFamily: fonts.bold, fontSize: 24 },
+	settingsLabel: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
+	settingsRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
 	flex: { flex: 1 },
 	content: { flexGrow: 1, alignItems: "center", gap: 11, paddingBottom: 28 },
 	authContent: { justifyContent: "center", paddingTop: 60, paddingHorizontal: 28 },

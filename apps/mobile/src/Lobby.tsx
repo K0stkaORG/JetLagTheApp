@@ -61,6 +61,7 @@ export default function Lobby({
 	onJoin,
 	onRefresh,
 	onSignOut,
+	onOpenSettings,
 }: {
 	sample: LobbySample | null;
 	server: string;
@@ -72,6 +73,7 @@ export default function Lobby({
 	onJoin: (game: LobbyListResponse[number]) => void;
 	onRefresh: (selection?: LobbySelection) => void;
 	onSignOut: () => void;
+	onOpenSettings: () => void;
 }) {
 	const styles = useStyles();
 	const { colors, isDark } = useTheme();
@@ -325,6 +327,8 @@ export default function Lobby({
 						/>
 					</>
 				)}
+				<View style={styles.divider} />
+				<Action title="Settings" variant="back" onPress={onOpenSettings} />
 				<View style={styles.divider} />
 				<Action
 					title="Sign out"

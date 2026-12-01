@@ -16,6 +16,7 @@ import { saveableView, type SelectedGame } from "./saved-game";
 import { loadSavedGame, storeSavedGame } from "./settings";
 
 export default function GameScreen({
+	onOpenSettings,
 	server,
 	token,
 	nickname,
@@ -26,6 +27,7 @@ export default function GameScreen({
 	onSwitchServer,
 	recoveryError,
 }: {
+	onOpenSettings: () => void;
 	server: string;
 	token: string;
 	nickname: string;
@@ -318,6 +320,7 @@ export default function GameScreen({
 								}
 								onPress={() => setPanel("offline")}
 							/>
+							<Action title="Settings" onPress={onOpenSettings} />
 							<Action
 								title="Debug"
 								onPress={() => setPanel("debug")}
