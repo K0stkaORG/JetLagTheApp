@@ -4,6 +4,7 @@ export type HideAndSeekClientToServerEvents = {
 	"hideAndSeek.hiders.pickHidingZoneCenter": (data: { centerId: number }) => void;
 	"hideAndSeek.hiders.pickHidingZoneCenter.overrideGPS": (data: { centerId: number }) => void;
 	"hideAndSeek.hiders.pickHidingSpot": (data: { point: Point }) => void;
+	"hideAndSeek.hiders.keepCards": (data: { ids: number[] }) => void;
 };
 
 export type HideAndSeekServerToClientEvents = {

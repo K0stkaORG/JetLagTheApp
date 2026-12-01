@@ -172,10 +172,6 @@ export class Timeline {
 		return this._phase === "in-progress";
 	}
 
-	public get gameLogicAllowed(): boolean {
-		return this._phase === "in-progress" || this._phase === "paused";
-	}
-
 	public get state(): JoinGameDataPacket["timeline"] {
 		const now = new Date();
 

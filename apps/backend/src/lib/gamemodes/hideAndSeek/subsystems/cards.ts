@@ -7,7 +7,7 @@ export class CardsHandler {
 	public constructor(private readonly server: HideAndSeekServer) {}
 
 	public offerSync({ draw, keep }: CostCards) {
-		if (!this.server.timeline.gameLogicAllowed)
+		if (!this.server.timeline.running)
 			throw new UserRequestError(`Cannot draw cards while the game is not running.`);
 
 		if (draw <= 0) throw new UserRequestError(`Number of cards to draw must be greater than 0`);
@@ -58,44 +58,52 @@ export class CardsHandler {
 		});
 	}
 
-	public async keep(picked: CardId[]): Promise<void> {
-		await this.server.schedule("CardsHandler.Keep", async () => {
-			if (!this.server.timeline.gameLogicAllowed)
-				throw new UserRequestError(`Cannot keep cards when the game is not running.`);
+	public async keepSync(picked: CardId[]): Promise<[true, null] | [false, string]> {
+		if (!this.server.timeline.running) return [false, `Cannot keep cards when the game is not running.`];
 
-			if (!this.server.state.current.offeredCards)
-				throw new UserRequestError(`Cannot keep cards when there are no offered cards.`);
+		if (!this.server.state.current.offeredCards)
+			return [false, `Cannot keep cards when there are no offered cards.`];
 
-			if (picked.length !== this.server.state.current.offeredCards.keep)
-				throw new UserRequestError(
-					`Cannot keep ${picked.length} ${pluralize(picked.length, "card", "cards")}. Select ${this.server.state.current.offeredCards.keep} ${pluralize(this.server.state.current.offeredCards.keep, "card", "cards")} to keep.`,
-				);
+		if (picked.length !== this.server.state.current.offeredCards.keep)
+			return [
+				false,
+				`Cannot keep ${picked.length} ${pluralize(picked.length, "card", "cards")}. Select ${this.server.state.current.offeredCards.keep} ${pluralize(this.server.state.current.offeredCards.keep, "card", "cards")} to keep.`,
+			];
 
-			const deduplicated = new Set(picked);
+		const deduplicated = new Set(picked);
 
-			if (deduplicated.size !== picked.length) throw new UserRequestError(`Cannot keep one card multiple times.`);
+		if (deduplicated.size !== picked.length) return [false, `Cannot keep one card multiple times.`];
 
-			for (const card of deduplicated)
-				if (!this.server.state.current.offeredCards.ids.includes(card))
-					throw new UserRequestError(`Cannot commit card ${card} because it was not offered.`);
+		for (const card of deduplicated)
+			if (!this.server.state.current.offeredCards.ids.includes(card))
+				return [false, `Cannot commit card ${card} because it was not offered.`];
+
+		this.server.state.set((state) => {
+			state.drawDeck = state.drawDeck.filter((card) => !deduplicated.has(card));
+			state.offeredCards = null;
+			state.hand.push(...deduplicated);
+		});
+
+		if (this.server.state.current.cardOffersQueue.length) {
+			const offer = this.server.state.current.cardOffersQueue[0];
 
 			this.server.state.set((state) => {
-				state.drawDeck = state.drawDeck.filter((card) => !deduplicated.has(card));
-				state.offeredCards = null;
-				state.hand.push(...deduplicated);
+				state.cardOffersQueue.shift();
 			});
 
-			if (this.server.state.current.cardOffersQueue.length) {
-				const offer = this.server.state.current.cardOffersQueue[0];
+			this.handleOfferSync(offer);
+		}
 
-				this.server.state.set((state) => {
-					state.cardOffersQueue.shift();
-				});
+		await this.server.state.commit();
 
-				this.handleOfferSync(offer);
-			}
+		return [true, null];
+	}
 
-			await this.server.state.commit();
+	public async keep(picked: CardId[]): Promise<void> {
+		await this.server.schedule("CardsHandler.Keep", async () => {
+			const [success, error] = await this.keepSync(picked);
+
+			if (!success) throw new UserRequestError(error);
 		});
 	}
 }

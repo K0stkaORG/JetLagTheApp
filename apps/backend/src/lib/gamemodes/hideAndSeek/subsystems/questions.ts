@@ -57,7 +57,7 @@ export class QuestionsHandler {
 	}
 
 	public async answer(answer: QuestionAnswer): Promise<[true, null] | [false, string]> {
-		if (!this.server.timeline.gameLogicAllowed) return [false, "You can't answer when the game is not running"];
+		if (!this.server.timeline.running) return [false, "You can't answer when the game is not running"];
 
 		if (this.server.state.current.unansweredQuestionIndex === null)
 			return [false, "There is no unanswered question to answer"];
@@ -95,7 +95,7 @@ export class QuestionsHandler {
 	}
 
 	public async veto(): Promise<[true, null] | [false, string]> {
-		if (!this.server.timeline.gameLogicAllowed) return [false, "You can't veto when the game is not running"];
+		if (!this.server.timeline.running) return [false, "You can't veto when the game is not running"];
 
 		if (this.server.state.current.unansweredQuestionIndex === null)
 			return [false, "There is no unanswered question to veto"];
@@ -242,8 +242,7 @@ export class QuestionsHandler {
 	}
 
 	private canAskQuestions(): [true, null] | [false, string] {
-		if (!this.server.timeline.gameLogicAllowed)
-			return [false, "You can't ask questions when the game is not running"];
+		if (!this.server.timeline.running) return [false, "You can't ask questions when the game is not running"];
 
 		if (this.server.state.current.gamePhase === "hiding")
 			return [false, "You can't ask questions during hiding phase"];

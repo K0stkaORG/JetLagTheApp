@@ -54,7 +54,7 @@ testRouter.get(
 
 		const pick = shuffle(offer.ids).slice(0, offer.keep);
 
-		return await server.cards.keep(pick);
+		return await server.cards.keepSync(pick);
 	}),
 );
 
