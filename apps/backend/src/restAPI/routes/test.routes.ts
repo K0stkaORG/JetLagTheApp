@@ -1,3 +1,4 @@
+import { ExtendedError, UserRequestError } from "@/lib/errors";
 import { HideAndSeekServer } from "@/lib/gamemodes/hideAndSeek/hideAndSeekServer";
 import { Orchestrator } from "@/lib/orchestrator/orchestrator";
 import { shuffle } from "@jetlag/shared-types";
@@ -54,6 +55,25 @@ testRouter.get(
 		const pick = shuffle(offer.ids).slice(0, offer.keep);
 
 		return await server.cards.keep(pick);
+	}),
+);
+
+testRouter.get(
+	"/askThermometer",
+	RouteHandler(null, async () => {
+		const server = Orchestrator.instance.getServer(16);
+		if (!(server instanceof HideAndSeekServer)) throw new UserRequestError("Olomouc game server not found");
+
+		try {
+			return await server.schedule("AskThermometer", () =>
+				server.questions.ask(1, {
+					start: { type: "Point", coordinates: [17.266667, 49.59] },
+					end: { type: "Point", coordinates: [17.268667, 49.59] },
+				}),
+			);
+		} catch (error) {
+			return ExtendedError.extractUserRequestError(error);
+		}
 	}),
 );
 
