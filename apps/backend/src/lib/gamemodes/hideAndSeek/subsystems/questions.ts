@@ -64,9 +64,9 @@ export class QuestionsHandler {
 
 		const questionIndex = this.server.state.current.unansweredQuestionIndex;
 		const question = this.server.state.current.questions[questionIndex];
-		const questionType = this.server.dataset.questions.get(question.id)!.type;
+		const questionDetails = this.server.dataset.questions.get(question.id)!;
 
-		const answerSchema = getQuestionAnswerSchema(questionType);
+		const answerSchema = getQuestionAnswerSchema(questionDetails.type);
 		const { data, success } = answerSchema.safeParse(answer);
 
 		if (!success) return [false, "Invalid answer"];
@@ -84,24 +84,33 @@ export class QuestionsHandler {
 
 		await this.updateHidingZone(questionIndex);
 
+		this.server.cards.offerSync({
+			draw: questionDetails.costCards.draw * question.costMultiplier,
+			keep: questionDetails.costCards.keep * question.costMultiplier,
+		});
+
+		await this.server.state.commit();
+
 		return [true, null];
 	}
 
-	public veto(): [true, null] | [false, string] {
+	public async veto(): Promise<[true, null] | [false, string]> {
 		if (!this.server.timeline.gameLogicAllowed) return [false, "You can't veto when the game is not running"];
 
 		if (this.server.state.current.unansweredQuestionIndex === null)
 			return [false, "There is no unanswered question to veto"];
 
-		this.server.state.set((state) => {
-			state.questions[state.unansweredQuestionIndex!].answer = {
-				at: this.server.timeline.gameTime,
-				vetoed: true,
-			};
-			state.unansweredQuestionIndex = null;
-			state.questionGracePeriodUntil =
-				this.server.timeline.gameTime + this.server.dataset.questionGracePeriodSeconds * 1000;
-		});
+		await this.server.state
+			.set((state) => {
+				state.questions[state.unansweredQuestionIndex!].answer = {
+					at: this.server.timeline.gameTime,
+					vetoed: true,
+				};
+				state.unansweredQuestionIndex = null;
+				state.questionGracePeriodUntil =
+					this.server.timeline.gameTime + this.server.dataset.questionGracePeriodSeconds * 1000;
+			})
+			.commit();
 
 		return [true, null];
 	}
@@ -203,6 +212,11 @@ export class QuestionsHandler {
 		});
 
 		await this.updateHidingZone(questionIndex);
+
+		this.server.cards.offerSync({
+			draw: questionDetails.costCards.draw * question.costMultiplier,
+			keep: questionDetails.costCards.keep * question.costMultiplier,
+		});
 
 		await this.server.state.commit();
 	}

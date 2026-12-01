@@ -21,6 +21,8 @@ export class HideAndSeekGameState extends TypedGameState<"hideAndSeek"> {
 				if (patch.path[0] === "hidingZoneCenterId") return patch;
 				if (patch.path[0] === "hidingZone") return patch;
 				if (patch.path[0] === "hidingSpot") return patch;
+				if (patch.path[0] === "cardOffersQueue") return patch;
+				if (patch.path[0] === "offeredCards") return patch;
 				if (patch.path[0] === "hand") return patch;
 				break;
 
@@ -48,6 +50,8 @@ export class HideAndSeekGameState extends TypedGameState<"hideAndSeek"> {
 				state.hidingZoneCenterId = this.state.hidingZoneCenterId;
 				state.hidingZone = this.state.hidingZone;
 				state.hidingSpot = this.state.hidingSpot;
+				state.cardOffersQueue = this.state.cardOffersQueue;
+				state.offeredCards = this.state.offeredCards;
 				state.hand = this.state.hand;
 				break;
 

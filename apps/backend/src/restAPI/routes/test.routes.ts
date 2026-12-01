@@ -1,133 +1,59 @@
-import { ExtendedError, UserRequestError } from "@/lib/errors";
 import { HideAndSeekServer } from "@/lib/gamemodes/hideAndSeek/hideAndSeekServer";
 import { Orchestrator } from "@/lib/orchestrator/orchestrator";
+import { shuffle } from "@jetlag/shared-types";
 import { Router } from "express";
 import { RouteHandler } from "../middleware/validation";
 
 const testRouter: Router = Router();
 
 testRouter.get(
-	"/state",
-	RouteHandler(null, () => {
+	"/draw1keep1",
+	RouteHandler(null, async () => {
 		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
 
-		return server.state.current;
+		return await server.cards.offer({ draw: 1, keep: 1 });
 	}),
 );
 
 testRouter.get(
-	"/draw1",
+	"/draw3keep1",
 	RouteHandler(null, async () => {
 		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
 
-		try {
-			return await server.cards.draw(1);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
+		return await server.cards.offer({ draw: 3, keep: 1 });
 	}),
 );
 
 testRouter.get(
-	"/draw3",
+	"/draw3keep2",
 	RouteHandler(null, async () => {
 		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
 
-		try {
-			return await server.cards.draw(3);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
+		return await server.cards.offer({ draw: 3, keep: 2 });
 	}),
 );
 
 testRouter.get(
-	"/commit1",
+	"/draw3keep3",
 	RouteHandler(null, async () => {
 		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
 
-		const offered = server.state.current.offeredCards ?? [1];
-
-		try {
-			return await server.cards.commit([offered[0]]);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
+		return await server.cards.offer({ draw: 3, keep: 3 });
 	}),
 );
 
 testRouter.get(
-	"/commitAll",
+	"/keep",
 	RouteHandler(null, async () => {
 		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
 
-		const offered = server.state.current.offeredCards ?? [];
+		const offer = server.state.current.offeredCards;
 
-		try {
-			return await server.cards.commit(offered);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
-	}),
-);
+		if (!offer) return null;
 
-testRouter.get(
-	"/commitNone",
-	RouteHandler(null, async () => {
-		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
+		const pick = shuffle(offer.ids).slice(0, offer.keep);
 
-		try {
-			return await server.cards.commit([]);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
-	}),
-);
-
-testRouter.get(
-	"/commitDuplicate",
-	RouteHandler(null, async () => {
-		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
-
-		const offered = server.state.current.offeredCards ?? [1];
-
-		try {
-			return await server.cards.commit([offered[0], offered[0]]);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
-	}),
-);
-
-testRouter.get(
-	"/commitMadeUp",
-	RouteHandler(null, async () => {
-		const server = Orchestrator.instance["servers"].items[0]! as HideAndSeekServer;
-
-		try {
-			return await server.cards.commit([9999]);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
-	}),
-);
-
-testRouter.get(
-	"/askThermometer",
-	RouteHandler(null, async () => {
-		const server = Orchestrator.instance.getServer(13);
-		if (!(server instanceof HideAndSeekServer)) throw new UserRequestError("Olomouc game server not found");
-
-		try {
-			return await server.schedule("AskThermometer", () =>
-				server.questions.ask(1, {
-					start: { type: "Point", coordinates: [17.266667, 49.59] },
-					end: { type: "Point", coordinates: [17.268667, 49.59] },
-				}),
-			);
-		} catch (error) {
-			return ExtendedError.extractUserRequestError(error);
-		}
+		return await server.cards.keep(pick);
 	}),
 );
 

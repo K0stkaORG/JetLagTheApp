@@ -2,7 +2,7 @@ import z from "zod";
 
 import { MultiPolygon, Point } from "../../geoJSON";
 import { GameTime } from "../game";
-import { AskedQuestion } from "./questions";
+import { AskedQuestion, CostCards } from "./questions";
 
 export const HideAndSeekGameStateSaveFormat = z.object({
 	gamePhase: z.enum(["hiding", "seeking"]),
@@ -14,7 +14,13 @@ export const HideAndSeekGameStateSaveFormat = z.object({
 	allPossibleHidingSpots: MultiPolygon.nullable(),
 
 	drawDeck: z.array(z.int()),
-	offeredCards: z.array(z.int()).nullable(),
+	cardOffersQueue: z.array(CostCards),
+	offeredCards: z
+		.object({
+			keep: z.int().positive(),
+			ids: z.array(z.int()),
+		})
+		.nullable(),
 	hand: z.array(z.int()),
 
 	questions: z.array(AskedQuestion),
@@ -34,6 +40,7 @@ export const HideAndSeekInitialGameState: HideAndSeekGameStateSaveFormat = {
 	allPossibleHidingSpots: null,
 
 	drawDeck: [],
+	cardOffersQueue: [],
 	offeredCards: null,
 	hand: [],
 

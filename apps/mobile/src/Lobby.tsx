@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LobbyListResponse } from "@jetlag/shared-types";
 import { Image } from "expo-image";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
@@ -62,6 +63,7 @@ export default function Lobby({
 	onRefresh,
 	onSignOut,
 	onSwitchServer,
+	appearanceSettings,
 }: {
 	sample: LobbySample | null;
 	server: string;
@@ -74,6 +76,7 @@ export default function Lobby({
 	onRefresh: (selection?: LobbySelection) => void;
 	onSignOut: () => void;
 	onSwitchServer: () => void;
+	appearanceSettings: ReactNode;
 }) {
 	const styles = useStyles();
 	const { colors, isDark } = useTheme();
@@ -178,6 +181,7 @@ export default function Lobby({
 								Settings
 							</Text>
 							<Text style={styles.caption}>Server: {server}</Text>
+							{appearanceSettings}
 							<Action
 								title="Switch server"
 								disabled={busy}
